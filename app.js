@@ -1267,6 +1267,58 @@ window.__switchGolferRound = function(lookupKey, roundIdx) {
   pmBodyEl.innerHTML = renderGolferModalBody(entry, rounds, Number(roundIdx));
 };
 
+
+/* Player profile photo: always show one. Chain: headshot handed to us ->
+   ESPN CDN pattern -> athlete endpoint -> initials monogram. */
+function playerInitialsAvatar(name) {
+  const initials = (name || "?").split(/\s+/).filter(Boolean).slice(0, 2)
+    .map(w => w[0].toUpperCase()).join("") || "?";
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="112" height="112">` +
+    `<defs><linearGradient id="g" x1="0" y1="0" x2="1" y2="1">` +
+    `<stop offset="0" stop-color="#5e5ce6"/><stop offset="1" stop-color="#0a84ff"/></linearGradient></defs>` +
+    `<rect width="112" height="112" fill="url(#g)"/>` +
+    `<text x="56" y="70" font-family="-apple-system,Helvetica,Arial" font-size="42" font-weight="700" fill="#fff" text-anchor="middle">${initials}</text></svg>`;
+  return "data:image/svg+xml," + encodeURIComponent(svg);
+}
+function espnHeadshotPattern(leaguePath, athleteId) {
+  if (!leaguePath || !athleteId) return "";
+  const seg = leaguePath.split("/")[1] || "";
+  const slug = { "pga": "golf", "eng.1": "soccer", "uefa.champions": "soccer", "ipl": "cricket" }[seg] || seg;
+  return slug ? `https://a.espncdn.com/i/headshots/${slug}/players/full/${athleteId}.png` : "";
+}
+function setPlayerAvatar({ headshot = "", leaguePath = "", athleteId = "", name = "" }) {
+  const candidates = [];
+  if (headshot) candidates.push(headshot);
+  const pattern = espnHeadshotPattern(leaguePath, athleteId);
+  if (pattern && !candidates.includes(pattern)) candidates.push(pattern);
+  pmAvatarEl.alt = name;
+  pmAvatarEl.style.display = "block";
+  let idx = 0;
+  const token = name + "|" + athleteId;
+  pmAvatarEl.dataset.avatarToken = token;
+  const tryNext = () => {
+    if (pmAvatarEl.dataset.avatarToken !== token) return; // modal moved on
+    if (idx < candidates.length) { pmAvatarEl.src = candidates[idx++]; return; }
+    if (leaguePath && athleteId && !pmAvatarEl.dataset.avatarFetched) {
+      pmAvatarEl.dataset.avatarFetched = token;
+      fetch(`https://site.web.api.espn.com/apis/common/v3/sports/${leaguePath}/athletes/${athleteId}`)
+        .then(r => r.ok ? r.json() : null)
+        .then(d => {
+          if (pmAvatarEl.dataset.avatarToken !== token) return;
+          const href = d?.athlete?.headshot?.href;
+          if (href && !candidates.includes(href)) { candidates.push(href); tryNext(); }
+          else pmAvatarEl.src = playerInitialsAvatar(name);
+        })
+        .catch(() => { if (pmAvatarEl.dataset.avatarToken === token) pmAvatarEl.src = playerInitialsAvatar(name); });
+      return;
+    }
+    pmAvatarEl.src = playerInitialsAvatar(name);
+  };
+  delete pmAvatarEl.dataset.avatarFetched;
+  pmAvatarEl.onerror = tryNext;
+  tryNext();
+}
+
 window.__openGolferRoundModal = async function(lookupKey) {
   const entry = golfLeaderboardLookup.get(lookupKey);
   if (!entry) return;
@@ -1278,12 +1330,7 @@ window.__openGolferRoundModal = async function(lookupKey) {
 
   pmNameEl.textContent = name;
   pmSubEl.textContent = `${entry.eventTitle} · ${tourLabel}`;
-  if (headshot) {
-    pmAvatarEl.src = headshot;
-    pmAvatarEl.style.display = "block";
-  } else {
-    pmAvatarEl.style.display = "none";
-  }
+  setPlayerAvatar({ headshot, leaguePath: entry.tourPath, athleteId: entry.athleteId, name });
 
   playerModalBackdropEl.classList.add("open");
 
@@ -1391,12 +1438,7 @@ window.__openPlayerModal = async function(btn) {
 
   pmNameEl.textContent = name;
   pmSubEl.textContent = [teamName, pos].filter(Boolean).join(" · ");
-  if (headshot) {
-    pmAvatarEl.src = headshot;
-    pmAvatarEl.style.display = "block";
-  } else {
-    pmAvatarEl.style.display = "none";
-  }
+  setPlayerAvatar({ headshot, leaguePath, athleteId, name });
 
   playerModalBackdropEl.classList.add("open");
 

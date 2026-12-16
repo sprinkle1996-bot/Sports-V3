@@ -3597,3 +3597,12 @@ button { transition: transform 0.22s var(--spring), background-color 0.2s ease, 
   .tracker-flight-ball { display: none; }
   .wp-seg { transition: none; }
 }
+
+/* Player profile photo: larger, ringed */
+.player-modal-avatar {
+  width: 56px;
+  height: 56px;
+  flex: 0 0 auto;
+  border: 0.5px solid var(--glass-border);
+  box-shadow: 0 4px 14px rgba(0,0,0,0.25);
+}
