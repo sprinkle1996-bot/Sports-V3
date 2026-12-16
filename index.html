@@ -22,7 +22,7 @@
   <link id="favicon-link" rel="icon" type="image/svg+xml" href="icon.svg" />
   <link id="apple-icon-link" rel="apple-touch-icon" sizes="180x180" href="icon.svg" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="styles.css?v=1" />
+  <link rel="stylesheet" href="styles.css?v=2" />
 </head>
 <body>
   <div class="app-shell">
@@ -31,7 +31,6 @@
         <div class="title-block">
           <div class="title-eyebrow" id="v3-date">Today</div>
           <h1>Sports</h1>
-          <div class="title-sub" id="v3-live-summary" aria-live="polite"></div>
         </div>
         <div class="header-actions">
           <button type="button" class="icon-btn" id="fav-toggle-btn" aria-label="Pinned teams and players">
@@ -213,7 +212,7 @@
     </div>
   </div>
 
-  <script src="app.js?v=1"></script>
+  <script src="app.js?v=2"></script>
   <script>
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {

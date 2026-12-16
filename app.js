@@ -6278,7 +6278,7 @@ setInterval(runSurgicalLivePoll, LIVE_POLL_MS);
 
 /* ============================================================
    SPORTS V3 CHROME
-   Appearance (auto / dark / light), header date + live count,
+   Appearance (auto / dark / light), header date,
    and a flash on any score that changes under the live poller.
    Purely additive: no V2 state or rendering is touched, and
    favorites / tab order keep their V2 localStorage keys, so
@@ -6288,7 +6288,6 @@ setInterval(runSurgicalLivePoll, LIVE_POLL_MS);
   const THEME_KEY = "sportsHubTheme_v3";
   const themeBtn = document.getElementById("theme-btn");
   const dateEl = document.getElementById("v3-date");
-  const summaryEl = document.getElementById("v3-live-summary");
   const content = document.getElementById("content");
 
   function currentTheme() {
@@ -6330,20 +6329,12 @@ setInterval(runSurgicalLivePoll, LIVE_POLL_MS);
         weekday: "long", month: "long", day: "numeric"
       });
     }
-    if (summaryEl && content) {
-      const liveCards = content.querySelectorAll('.game-card[data-state="in"]');
-      const liveCount = liveCards.length;
-      summaryEl.innerHTML = liveCount > 0
-        ? `<span class="live-count">● ${liveCount} live now</span>`
-        : "Scores, standings & news";
-    }
   }
 
   renderHeader();
   setInterval(renderHeader, 60000);
 
   if (content && "MutationObserver" in window) {
-    let headerTimer = null;
     const observer = new MutationObserver((mutations) => {
       for (const m of mutations) {
         if (m.type === "characterData") {
@@ -6356,8 +6347,6 @@ setInterval(runSurgicalLivePoll, LIVE_POLL_MS);
           }
         }
       }
-      clearTimeout(headerTimer);
-      headerTimer = setTimeout(renderHeader, 250);
     });
     observer.observe(content, { childList: true, subtree: true, characterData: true });
   }

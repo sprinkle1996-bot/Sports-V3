@@ -11,8 +11,8 @@ add it to the Home Screen to run it side by side with V2.
 - **Liquid Glass chrome** — translucent, blurred, saturated sticky
   header and a floating pill tab bar (Scores / Standings / News) that
   hovers over the content, iOS 26 style
-- **Large-title header** with the date and a live-game count
-  ("● 4 live now"), updated as scores stream in
+- **Large-title header** with the date, kept compact so scores get
+  the screen
 - **Light + dark** — follows the system by default; the header button
   cycles Auto → Dark → Light and remembers the choice
   (`sportsHubTheme_v3`). Applied before first paint, so no flash
@@ -27,6 +27,12 @@ add it to the Home Screen to run it side by side with V2.
   info stays), and V2's gambling-ad news filtering is unchanged
 - **New icon** — a glass score bug on an indigo gradient, generated at
   runtime for the iOS touch icon exactly like V2 did
+- **iPhone Duo / foldable layout** — closed (under 700px) is the
+  one-column phone design; unfolded (700px and up) fills the whole
+  screen: full-width glass header and league rail, a wrapping toolbar,
+  and a two-column score/news/standings grid (three columns at
+  1100px+), with an open game drawer spanning the full width so
+  trackers stay readable. Team pages and sheets widen to match
 - Springy press states, visible focus rings, and
   `prefers-reduced-motion` / `prefers-reduced-transparency` support
 
