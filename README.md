@@ -85,6 +85,16 @@ with ESPN news; the Arctic Shift Reddit archive for thread
 resolution; outbound watch / Reddit / YouTube links. No keys, no
 build step, no ads.
 
+## Before every push
+
+Run the smoke check — it catches splice accidents (deleted helpers,
+missing element IDs, mismatched cache-bust versions) before they
+reach a phone:
+
+```sh
+python3 smoke_check.py .
+```
+
 ## Running locally
 
 ```sh
