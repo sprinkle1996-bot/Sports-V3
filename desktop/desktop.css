@@ -1,0 +1,231 @@
+/* ============================================================
+   SPORTS DESKTOP — full desktop layout layer
+   Additional version only: loads after ../styles.css and never
+   alters the phone / iPhone Duo app. Same engine, same pins
+   (same origin localStorage), desktop-first presentation:
+   sidebar league nav, wide scoreboard grid, top toolbar,
+   vertical view switcher, centered team page / sheets.
+   ============================================================ */
+
+body.desktop-app {
+  background:
+    radial-gradient(1100px 520px at 78% -10%, rgba(10,132,255,0.14), transparent 60%),
+    radial-gradient(900px 480px at 8% 110%, rgba(255,214,10,0.06), transparent 55%),
+    var(--bg);
+  background-attachment: fixed;
+}
+
+@media (min-width: 900px) {
+  body.desktop-app .app-shell {
+    max-width: none;
+    width: 100%;
+    margin: 0;
+    padding-bottom: 40px;
+    display: grid;
+    grid-template-columns: 252px minmax(0, 1fr);
+    align-items: start;
+  }
+
+  /* ---- Sidebar ---- */
+  body.desktop-app .sticky-header {
+    position: sticky;
+    top: 0;
+    height: 100vh;
+    overflow-y: auto;
+    padding: 26px 18px 96px;
+    border-bottom: none;
+    border-right: 0.5px solid var(--border);
+    background: var(--glass);
+    backdrop-filter: blur(22px) saturate(1.5);
+    -webkit-backdrop-filter: blur(22px) saturate(1.5);
+    scrollbar-width: none;
+  }
+  body.desktop-app .sticky-header::-webkit-scrollbar { display: none; }
+  body.desktop-app .top-bar {
+    display: block;
+    padding: 0 4px 18px;
+  }
+  body.desktop-app .top-bar h1 { font-size: 40px; }
+  body.desktop-app .header-actions {
+    margin-top: 16px;
+    justify-content: flex-start;
+  }
+  body.desktop-app .controls {
+    display: flex;
+    flex-direction: column;
+    align-items: stretch;
+    gap: 4px;
+    padding: 4px 0 0;
+    overflow: visible;
+  }
+  body.desktop-app .league-btn {
+    justify-content: flex-start;
+    text-align: left;
+    min-height: 42px;
+    padding: 10px 14px;
+    border-radius: 12px;
+    font-size: 15px;
+    background: transparent;
+    border-color: transparent;
+    transition: background 0.15s ease, transform 0.15s ease;
+  }
+  body.desktop-app .league-btn:hover:not(.active) {
+    background: var(--fill);
+    transform: translateX(2px);
+  }
+  body.desktop-app .league-btn.active {
+    background: var(--text);
+    color: var(--bg);
+    box-shadow: 0 6px 20px rgba(0,0,0,0.28);
+  }
+  body.desktop-app .league-btn.my-teams-btn.active {
+    background: linear-gradient(180deg, #ffe45e, #ffd60a);
+    color: #1c1c00;
+  }
+  body.desktop-app .league-btn.live-tab-btn.active {
+    background: var(--live);
+    color: #fff;
+  }
+
+  /* ---- Main column ---- */
+  body.desktop-app .main {
+    max-width: 1560px;
+    width: 100%;
+    margin: 0 auto;
+    padding: 26px 34px 48px;
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 16px;
+    align-items: flex-start;
+  }
+  body.desktop-app .main > * { flex: 1 1 100%; min-width: 0; }
+  body.desktop-app .main > .search-wrap { flex: 2 1 420px; }
+  body.desktop-app .main > .date-bar { flex: 2 1 420px; }
+  body.desktop-app .main > .status-filter { flex: 1 1 320px; }
+  body.desktop-app .main > .standings-mode-bar,
+  body.desktop-app .main > .college-filter,
+  body.desktop-app .main > .golf-filter { flex: 1 1 320px; }
+  body.desktop-app .search-input { min-height: 46px; font-size: 15.5px; }
+  body.desktop-app .segmented button,
+  body.desktop-app .date-segmented button { min-height: 42px; font-size: 14.5px; }
+
+  /* ---- Scoreboard grid ---- */
+  body.desktop-app #content {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 18px;
+    align-items: start;
+    margin-top: 4px;
+  }
+  body.desktop-app #content > * { min-width: 0; }
+  body.desktop-app #content .game-card,
+  body.desktop-app #content .news-card,
+  body.desktop-app #content .standings-card,
+  body.desktop-app #content .bracket-card,
+  body.desktop-app #content .video-card,
+  body.desktop-app #content .recap-card {
+    margin-bottom: 0;
+    transition: transform 0.18s ease, box-shadow 0.18s ease, border-color 0.18s ease;
+  }
+  body.desktop-app #content .game-card:hover,
+  body.desktop-app #content .news-card:hover {
+    transform: translateY(-2px);
+    border-color: var(--border-strong);
+    box-shadow: 0 16px 40px rgba(0,0,0,0.30);
+  }
+  body.desktop-app #content .live-sport-header,
+  body.desktop-app #content .standings-filter-bar,
+  body.desktop-app #content .bracket-card,
+  body.desktop-app #content .empty,
+  body.desktop-app #content .recap-card { grid-column: 1 / -1; }
+  body.desktop-app #content .game-card:has(.box-drawer.open) { grid-column: 1 / -1; }
+  body.desktop-app .team-name-btn:hover { text-decoration: underline; }
+
+  /* ---- View switcher pinned in sidebar ---- */
+  body.desktop-app .tab-bar {
+    left: 18px;
+    right: auto;
+    bottom: 18px;
+    transform: none;
+    width: 216px;
+  }
+  body.desktop-app .tab-bar .segmented {
+    flex-direction: column;
+    padding: 6px;
+    border-radius: 18px;
+  }
+  body.desktop-app .tab-bar .segmented button {
+    flex-direction: row;
+    justify-content: flex-start;
+    gap: 10px;
+    min-height: 44px;
+    padding: 8px 14px;
+    font-size: 14.5px;
+    border-radius: 12px;
+  }
+  body.desktop-app .tab-bar .segmented button svg { width: 21px; height: 21px; }
+
+  /* ---- Team page + sheets as centered desktop dialogs ---- */
+  body.desktop-app .team-page {
+    padding: 34px;
+    background: rgba(0,0,0,0.55);
+    backdrop-filter: blur(14px);
+    -webkit-backdrop-filter: blur(14px);
+  }
+  body.desktop-app .team-page-shell {
+    max-width: 1120px;
+    margin: 0 auto;
+    height: calc(100vh - 68px);
+    border-radius: 26px;
+    border: 0.5px solid var(--glass-border);
+    box-shadow: 0 30px 90px rgba(0,0,0,0.5);
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+  }
+  body.desktop-app .team-body {
+    overflow-y: auto;
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+    align-items: start;
+    padding: 20px 26px 36px;
+  }
+  body.desktop-app .team-body > * { grid-column: 1 / -1; min-width: 0; }
+  body.desktop-app .team-body > .news-card,
+  body.desktop-app .team-body > .standings-card { grid-column: auto; margin-bottom: 0; }
+  body.desktop-app .tp-sched-card {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 14px;
+    align-items: start;
+  }
+  body.desktop-app .tp-sched-card > .tp-sched-heading { grid-column: 1 / -1; }
+  body.desktop-app .tp-sched-card > .tp-game-item { margin-bottom: 0; }
+  body.desktop-app .tp-sched-card > .tp-game-item:has(.box-drawer.open) { grid-column: 1 / -1; }
+  body.desktop-app .player-modal {
+    max-width: 820px;
+    width: calc(100% - 64px);
+    margin-inline: auto;
+    max-height: 88vh;
+    border-radius: 26px;
+    border: 0.5px solid var(--glass-border);
+    box-shadow: 0 30px 90px rgba(0,0,0,0.5);
+  }
+  body.desktop-app #news-modal-backdrop .player-modal { max-width: 900px; }
+  body.desktop-app .sheet-grabber { display: none; }
+  body.desktop-app .v3-footer { text-align: center; padding: 26px 0 8px; }
+  body.desktop-app .v3-footer a { color: var(--accent); text-decoration: none; }
+  body.desktop-app .v3-footer a:hover { text-decoration: underline; }
+  body.desktop-app .ptr-indicator { display: none; }
+}
+
+@media (min-width: 1380px) {
+  body.desktop-app #content { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  body.desktop-app #content .game-card:has(.box-drawer.open) { grid-column: 1 / -1; }
+}
+@media (min-width: 1900px) {
+  body.desktop-app #content { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  body.desktop-app #content .game-card:has(.box-drawer.open) { grid-column: 1 / -1; }
+  body.desktop-app .main { max-width: 1860px; }
+}

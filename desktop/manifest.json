@@ -1,0 +1,1 @@
+{"background_color": "#000000", "description": "Sports Desktop \u2014 ad-free live scores, standings, brackets, team pages and news across 11 leagues.", "display": "standalone", "icons": [{"purpose": "any", "sizes": "any", "src": "../icon.svg", "type": "image/svg+xml"}], "name": "Sports Desktop", "scope": ".", "short_name": "Sports", "start_url": ".", "theme_color": "#000000"}
