@@ -27,6 +27,12 @@ add it to the Home Screen to run it side by side with V2.
   info stays), and V2's gambling-ad news filtering is unchanged
 - **New icon** — a glass score bug on an indigo gradient, generated at
   runtime for the iOS touch icon exactly like V2 did
+- **Gamecast tracker stage** — field/court/diamond/rink/pitch
+  trackers with glass HUD chips and play-in-action animation: a
+  ball/puck travels the shot or play arc (pass, run, kick, shot on
+  goal, save, corner) each time the 6-second live poller lands a
+  new play, with action pills (PASS +12, GOAL!, 3-PT MAKE) and an
+  animated win-probability bar
 - **iPhone Duo / foldable layout** — closed (under 700px) is the
   one-column phone design; unfolded (700px and up) fills the whole
   screen: full-width glass header and league rail, a wrapping toolbar,

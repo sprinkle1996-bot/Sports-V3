@@ -2865,12 +2865,48 @@ function renderFieldHtml(data) {
   const driveDesc = activeDrive.description || (plays.length ? `${plays.length} plays` : "");
   const isCurrent = Boolean(drives.current);
 
+  // Play-in-action: path of the last play (pass arc / run lane / kick)
+  const prevYardsToEZ = lastPlay.start?.yardsToEndzone ?? endYardsToEZ;
+  const prevFieldYard = isAwayPoss ? (100 - prevYardsToEZ) : prevYardsToEZ;
+  const prevX = toSvgX(prevFieldYard);
+  const playBlob = `${lastPlay.type?.text || ""} ${lastPlay.text || ""}`.toLowerCase();
+  const gain = Number(lastPlay.statYardage ?? (prevYardsToEZ - endYardsToEZ)) || 0;
+  const isTD = Boolean(lastPlay.scoringPlay) || /touchdown/.test(playBlob);
+  const isPass = /pass|completion|incomplete|interception/.test(playBlob);
+  const isSack = /sack/.test(playBlob);
+  const isKick = /punt|field goal|kickoff|extra point/.test(playBlob);
+  const isRun = !isPass && !isKick && /rush|run|scramble|kneel/.test(playBlob);
+  let playActionLabel = "";
+  let playActionCls = "info";
+  if (isTD) { playActionLabel = "TOUCHDOWN"; playActionCls = "goal"; }
+  else if (isSack) { playActionLabel = `SACK ${gain}`; playActionCls = "miss"; }
+  else if (isPass && /incomplete|interception/.test(playBlob)) { playActionLabel = /interception/.test(playBlob) ? "INTERCEPTED" : "INCOMPLETE"; playActionCls = "miss"; }
+  else if (isPass) { playActionLabel = `PASS ${gain >= 0 ? "+" : ""}${gain}`; }
+  else if (isRun) { playActionLabel = `RUN ${gain >= 0 ? "+" : ""}${gain}`; }
+  else if (isKick) { playActionLabel = /field goal/.test(playBlob) ? "FIELD GOAL" : /punt/.test(playBlob) ? "PUNT" : "KICK"; playActionCls = lastPlay.scoringPlay ? "goal" : "info"; }
+  const midPlayX = (prevX + ballX) / 2;
+  const arcLift = isKick ? 3 : isPass ? 7 : 17;
+  if (!playActionLabel && plays.length) {
+    playActionLabel = isCurrent ? "IN PLAY" : "FINAL DRIVE";
+  }
+  const showPlayPath = plays.length > 0 && (Math.abs(ballX - prevX) > 0.8 || isPass || isKick);
+  const playPathSvg = showPlayPath ? `
+    <path class="tracker-shot-arc tracker-play-path" d="M ${prevX} 23 Q ${midPlayX} ${arcLift} ${ballX} 23" fill="none" stroke="${isTD ? "#ffd60a" : "#ffffff"}" stroke-width="1.3" stroke-linecap="round" stroke-dasharray="2.4 1.4" />
+    <circle cx="${prevX}" cy="23" r="1.5" fill="rgba(255,255,255,0.85)" />
+  ` : "";
+  let yardNumsSvg = "";
+  [10, 20, 30, 40, 50, 40, 30, 20, 10].forEach((n, i) => {
+    yardNumsSvg += `<text x="${20 + i * 10}" y="9.5" fill="rgba(255,255,255,0.55)" font-size="3.4" font-weight="700" text-anchor="middle">${n}</text>`;
+    yardNumsSvg += `<text x="${20 + i * 10}" y="39.5" fill="rgba(255,255,255,0.55)" font-size="3.4" font-weight="700" text-anchor="middle">${n}</text>`;
+  });
+
   return `
     <div class="field-card">
       <div class="field-header">
         <span class="field-poss">
           <span class="field-poss-dot" style="background:${escapeHtml(possColor)};"></span>
           ${escapeHtml(possTeam.shortDisplayName || possTeam.displayName || possAbbr || "Drive")} ${isCurrent ? "Ball" : "Last Drive"}
+          ${playActionLabel ? `<span class="tracker-action-pill ${playActionCls}">${escapeHtml(playActionLabel)}</span>` : ""}
         </span>
         <span class="field-situation">${escapeHtml(situationText)}</span>
       </div>
@@ -2881,10 +2917,12 @@ function renderFieldHtml(data) {
           <text x="5" y="23" fill="rgba(255,255,255,0.85)" font-size="3.6" font-weight="800" text-anchor="middle" dominant-baseline="middle" transform="rotate(-90 5 23)">${escapeHtml(awayAbbr)}</text>
           <text x="115" y="23" fill="rgba(255,255,255,0.85)" font-size="3.6" font-weight="800" text-anchor="middle" dominant-baseline="middle" transform="rotate(90 115 23)">${escapeHtml(homeAbbr)}</text>
           ${stripesSvg}
+          ${yardNumsSvg}
           <line x1="10" y1="4" x2="10" y2="42" stroke="#ffffff" stroke-width="0.6" />
           <line x1="110" y1="4" x2="110" y2="42" stroke="#ffffff" stroke-width="0.6" />
           ${trailW > 0.5 ? `<rect x="${trailX}" y="18" width="${trailW}" height="10" fill="${escapeHtml(possColor)}" fill-opacity="0.65" rx="1.5" />` : ""}
           ${fdX !== null && isCurrent ? `<line x1="${fdX}" y1="4" x2="${fdX}" y2="42" stroke="#ffd60a" stroke-width="1" />` : ""}
+          ${playPathSvg}
           <line x1="${ballX}" y1="4" x2="${ballX}" y2="42" stroke="${escapeHtml(possColor)}" stroke-width="0.9" />
           ${isCurrent ? `<circle class="tracker-pulse" cx="${ballX}" cy="23" r="5" fill="${escapeHtml(possColor)}" fill-opacity="0.45" />` : ""}
           <circle cx="${ballX}" cy="23" r="3.4" fill="#ffffff" stroke="${escapeHtml(possColor)}" stroke-width="1" />
@@ -3038,9 +3076,11 @@ function renderCourtHtml(data) {
   }).join("");
 
   let activeSvg = "";
-  const activePlayWithCoord = validCoord(lastPlay?.coordinate)
+  const activePlayWithCoord = (lastPlay?.shootingPlay && validCoord(lastPlay?.coordinate))
     ? lastPlay
-    : (recentShots.length > 0 ? recentShots[recentShots.length - 1] : null);
+    : (recentShots.length > 0
+        ? recentShots[recentShots.length - 1]
+        : (validCoord(lastPlay?.coordinate) ? lastPlay : null));
 
   if (activePlayWithCoord && validCoord(activePlayWithCoord.coordinate)) {
     const isAway = String(activePlayWithCoord.team?.id || "") === t.awayId;
@@ -3500,7 +3540,13 @@ function renderSoccerPitchHtml(data) {
     return null;
   };
 
-  const activeIsAway = inferIsAway(latest);
+  const actionEvent = (() => {
+    const blobOf = (ev) => `${ev?.type?.text || ""} ${ev?.text || ""}`.toLowerCase();
+    if (latest && /goal|attempt|shot|save|corner|free kick|penalty|card/.test(blobOf(latest))) return latest;
+    return [...feed].reverse().find(ev => ev?.scoringPlay || /\b(goal!?|attempt|shot|saved|corner)\b/.test(blobOf(ev))) || latest;
+  })();
+  const latestBlob = `${actionEvent?.type?.text || ""} ${actionEvent?.text || ""}`.toLowerCase();
+  const activeIsAway = inferIsAway(actionEvent || latest);
   const activeColor = activeIsAway === true
     ? t.awayColor
     : (activeIsAway === false ? t.homeColor : "#30d158");
@@ -3508,18 +3554,17 @@ function renderSoccerPitchHtml(data) {
     ? t.awayAbbr
     : (activeIsAway === false ? t.homeAbbr : "");
 
-  const latestBlob = `${latest?.type?.text || ""} ${latest?.text || ""}`.toLowerCase();
   let actionLabel = isLive ? "IN PLAY" : (isFinal ? "FULL TIME" : "PRE-MATCH");
   let actionCls = "info";
   let actionZoneSvg = "";
 
-  if (latest) {
+  if (actionEvent) {
     const attacksRight = activeIsAway !== false;
     const targetGoalX = attacksRight ? 115.5 : 4.5;
     const boxX = attacksRight ? 102 : 4;
     const thirdX = attacksRight ? 82 : 4;
 
-    const isGoal = Boolean(latest.scoringPlay) || /\b(goal!?|penalty\s*-\s*scored|own goal)\b/.test(latestBlob);
+    const isGoal = Boolean(actionEvent.scoringPlay) || /\b(goal!?|penalty\s*-\s*scored|own goal)\b/.test(latestBlob);
     const isSave = !isGoal && /\b(attempt saved|saved by|great save|goalkeeper saves|\bsave\b)\b/.test(latestBlob);
     const isCorner = /\bcorner\b/.test(latestBlob);
     const isFreeKick = /\b(free kick|penalty|foul)\b/.test(latestBlob);
@@ -6563,8 +6608,59 @@ setInterval(runSurgicalLivePoll, LIVE_POLL_MS);
   renderHeader();
   setInterval(renderHeader, 60000);
 
+  // Play-in-action: send a ball/puck traveling along every tracker
+  // shot/play arc as it renders. The 6s surgical poller only
+  // re-renders the drawer when the summary signature changes, so
+  // the flight replays exactly when a new play lands.
+  let flightSeq = 0;
+  function hydrateTrackerFlights(root) {
+    try {
+      root.querySelectorAll(".tracker-shot-arc:not([data-flight])").forEach((arc) => {
+        arc.dataset.flight = "1";
+        const svg = arc.ownerSVGElement;
+        if (!svg) return;
+        const NS = "http://www.w3.org/2000/svg";
+        let path = arc;
+        if (arc.tagName.toLowerCase() === "line") {
+          path = document.createElementNS(NS, "path");
+          path.setAttribute("d", `M ${arc.getAttribute("x1")} ${arc.getAttribute("y1")} L ${arc.getAttribute("x2")} ${arc.getAttribute("y2")}`);
+          path.setAttribute("fill", "none");
+          path.setAttribute("stroke", "none");
+          svg.appendChild(path);
+        }
+        if (!path.id) path.id = `tracker-flight-${++flightSeq}`;
+        const isFootball = arc.classList.contains("tracker-play-path");
+        const makeBall = (r, fill, opacity, begin, dur) => {
+          const ball = document.createElementNS(NS, "circle");
+          ball.setAttribute("r", String(r));
+          ball.setAttribute("fill", fill);
+          ball.setAttribute("stroke", "rgba(0,0,0,0.45)");
+          ball.setAttribute("stroke-width", "0.35");
+          ball.setAttribute("opacity", String(opacity));
+          ball.setAttribute("class", "tracker-flight-ball");
+          const motion = document.createElementNS(NS, "animateMotion");
+          motion.setAttribute("dur", dur);
+          motion.setAttribute("begin", begin);
+          motion.setAttribute("fill", "freeze");
+          motion.setAttribute("calcMode", "spline");
+          motion.setAttribute("keyTimes", "0;1");
+          motion.setAttribute("keySplines", "0.25 0.6 0.35 1");
+          const mpath = document.createElementNS(NS, "mpath");
+          mpath.setAttribute("href", `#${path.id}`);
+          motion.appendChild(mpath);
+          ball.appendChild(motion);
+          svg.appendChild(ball);
+        };
+        // Trail ghost, then the ball itself
+        makeBall(1.05, "#ffffff", 0.35, "0.28s", "0.95s");
+        makeBall(isFootball ? 1.55 : 1.45, isFootball ? "#a05a2c" : "#ffffff", 1, "0.18s", "0.95s");
+      });
+    } catch { /* animation must never break the tracker */ }
+  }
+
   if (content && "MutationObserver" in window) {
     const observer = new MutationObserver((mutations) => {
+      hydrateTrackerFlights(content);
       for (const m of mutations) {
         if (m.type === "characterData") {
           const el = m.target.parentElement;

@@ -3497,3 +3497,103 @@ button { transition: transform 0.22s var(--spring), background-color 0.2s ease, 
 
 /* Reddit pill resolved to the actual thread (vs precise search fallback) */
 .reddit-pill-direct { border-color: rgba(255, 69, 0, 0.45); }
+
+/* ============================================================
+   SPORTS V3.3 — Gamecast tracker stage
+   Modern stage chrome for field/court/diamond/rink/pitch:
+   glass HUD chips, glowing play paths, ball-in-flight, and a
+   last-play caption that slides in when a new play lands.
+   ============================================================ */
+.field-card {
+  padding: 14px;
+  border-radius: 22px;
+  background:
+    linear-gradient(180deg, rgba(255,255,255,0.05), rgba(255,255,255,0) 42%),
+    var(--surface-2);
+}
+.field-header { margin-bottom: 10px; font-size: 14px; }
+.field-poss {
+  gap: 7px;
+  padding: 5px 10px 5px 8px;
+  border-radius: 999px;
+  background: var(--fill);
+  border: 0.5px solid var(--glass-border);
+}
+.field-poss-dot {
+  width: 9px; height: 9px;
+  box-shadow: 0 0 0 3px rgba(255,255,255,0.08), 0 0 10px currentColor;
+}
+.field-situation {
+  padding: 5px 10px;
+  border-radius: 999px;
+  background: var(--fill);
+  border: 0.5px solid var(--glass-border);
+  color: var(--text);
+  font-size: 12.5px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.tracker-action-pill {
+  padding: 3px 8px;
+  border-radius: 999px;
+  font-size: 11px;
+  letter-spacing: 0.04em;
+  background: rgba(10, 132, 255, 0.22);
+  color: #64d2ff;
+}
+.tracker-action-pill.make,
+.tracker-action-pill.goal {
+  background: linear-gradient(180deg, #34e07a, #1db954);
+  color: #04150a;
+  box-shadow: 0 2px 12px rgba(48, 209, 88, 0.45);
+}
+.tracker-action-pill.miss {
+  background: rgba(255, 69, 58, 0.22);
+  color: #ff8a80;
+  box-shadow: none;
+}
+.field-svg-wrap {
+  border-radius: 16px;
+  margin-bottom: 8px;
+  box-shadow:
+    inset 0 0 0 0.5px rgba(255,255,255,0.14),
+    inset 0 -18px 32px rgba(0,0,0,0.28),
+    0 10px 28px rgba(0,0,0,0.28);
+}
+.field-svg-wrap svg { filter: saturate(1.08) contrast(1.03); }
+.field-markers { font-size: 11px; letter-spacing: 0.06em; }
+.tracker-shot-arc {
+  filter: drop-shadow(0 0 2.2px rgba(255,255,255,0.55));
+  animation-duration: 0.95s;
+}
+.tracker-play-path { stroke-width: 1.5; }
+.tracker-flight-ball {
+  filter: drop-shadow(0 1px 2px rgba(0,0,0,0.55));
+  pointer-events: none;
+}
+.last-play-box {
+  border-radius: 16px;
+  padding: 11px 13px;
+  font-size: 14px;
+  border-left: 3px solid var(--accent);
+  animation: trackerPlayIn 0.45s var(--ease-out, ease-out);
+}
+@keyframes trackerPlayIn {
+  from { opacity: 0; transform: translateY(5px); }
+  to { opacity: 1; transform: none; }
+}
+.last-play-meta { font-size: 11px; letter-spacing: 0.07em; }
+.drive-summary-line { font-size: 12.5px; margin-top: 8px; }
+.wp-wrap { margin-top: 12px; }
+.wp-labels { font-size: 11.5px; }
+.wp-track { height: 9px; box-shadow: inset 0 1px 3px rgba(0,0,0,0.35); }
+.wp-seg { transition: width 0.8s var(--ease-out, ease-out); }
+.tracker-legend { font-size: 12px; }
+.soccer-hud-tile { border-radius: 16px; padding: 9px 6px; }
+.cricket-ball { animation: trackerPlayIn 0.4s var(--ease-out, ease-out); }
+@media (prefers-reduced-motion: reduce) {
+  .tracker-shot-arc, .last-play-box, .cricket-ball { animation: none; }
+  .tracker-flight-ball { display: none; }
+  .wp-seg { transition: none; }
+}
