@@ -3606,3 +3606,25 @@ button { transition: transform 0.22s var(--spring), background-color 0.2s ease, 
   border: 0.5px solid var(--glass-border);
   box-shadow: 0 4px 14px rgba(0,0,0,0.25);
 }
+
+/* Team page Latest News section */
+.tp-news-heading {
+  font-size: 1.05rem;
+  font-weight: 800;
+  letter-spacing: -0.01em;
+  margin: 22px 4px 12px;
+}
+#tp-team-news .news-card { margin-bottom: 12px; }
+.tp-news-more {
+  display: block;
+  width: 100%;
+  padding: 13px;
+  border-radius: 16px;
+  border: 0.5px solid var(--border);
+  background: var(--fill);
+  color: var(--accent);
+  font-size: 0.92rem;
+  font-weight: 700;
+  cursor: pointer;
+}
+.tp-news-more:hover { background: var(--fill-strong); }

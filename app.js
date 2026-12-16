@@ -520,6 +520,9 @@ function hydrateRedditPillsInner() {
   }
   rest.forEach(el => redditPillObserver.observe(el));
 }
+/* ---------- GAMBLING AD & PROMO FILTER ---------- */
+const GAMBLING_AD_REGEX = /\b(draftkings|fanduel|betmgm|caesars\s*sportsbook|bet365|espn\s*bet|fanatics\s*sportsbook|hard\s*rock\s*bet|betrivers|prizepicks|underdog\s*fantasy|sleeper\s*promo|sportsbook|promo\s*code|bonus\s*bets?|no\s*sweat|deposit\s*match|sign[\s-]?up\s*bonus|bet\s*\$\d+|get\s*\$\d+|best\s*bets?|player\s*props?|prop\s*bets?|same\s*game\s*parlay|parlay\s*picks?|ats\s*picks?|against\s*the\s*spread|moneyline\s*picks?|over\/under\s*picks?|how\s*to\s*bet|betting\s*odds|betting\s*picks?|odds,\s*picks|picks,\s*odds|free\s*picks|wager|gambling|betting)\b/i;
+
 function isGamblingAd(article) {
   const text = `${article.title || ""} ${article.description || ""} ${article.link || ""}`;
   return GAMBLING_AD_REGEX.test(text);
@@ -5253,6 +5256,83 @@ window.__openTeamPage = async function(btn) {
   window.__switchTeamTab("scores");
 };
 
+
+/* Team-specific news, shared by the team page landing section and News tab.
+   Same rules as the main News feed: team search feed + league RSS filtered
+   to the team + ESPN team news, deduped, newest first, read in-app. */
+const teamNewsCache = new Map(); // league:team -> {at, articles}
+async function fetchTeamNewsArticles(leaguePath, teamId, name, fullName) {
+  const key = `${leaguePath}:${teamId}`;
+  const cached = teamNewsCache.get(key);
+  if (cached && Date.now() - cached.at < 10 * 60 * 1000) return cached.articles;
+  const league = leagueMap[leaguePath] || { path: leaguePath, label: "", rss: [] };
+  const leagueLabel = league.label || "";
+  const teamFavs = [{ name }, ...(fullName && fullName !== name ? [{ name: fullName }] : [])];
+  const jobs = [
+    fetchRssFeed(buildTeamSearchFeed(fullName || name, league), leagueLabel, 6),
+    ...(league.rss || []).map(feed =>
+      fetchRssFeed(feed, leagueLabel, 8).then(items =>
+        items.filter(item => {
+          const blob = `${item.title} ${item.description}`.toLowerCase();
+          return teamFavs.some(f => articleMatchesFav(blob, f));
+        })
+      )
+    ),
+    fetchEspnTeamNews(leaguePath, teamId, leagueLabel)
+  ];
+  const results = await Promise.allSettled(jobs);
+  const seen = new Set();
+  const combined = [];
+  results.forEach(r => {
+    if (r.status !== "fulfilled") return;
+    r.value.forEach(item => {
+      const k = item.link || item.title;
+      if (!k || seen.has(k)) return;
+      seen.add(k);
+      combined.push(item);
+    });
+  });
+  combined.sort((a, b) => new Date(b.pubDate || 0) - new Date(a.pubDate || 0));
+  const articles = combined.slice(0, 25);
+  teamNewsCache.set(key, { at: Date.now(), articles });
+  return articles;
+}
+function renderTeamNewsCards(articles) {
+  return articles.map((a, idx) => `
+        <div class="news-card" role="button" tabindex="0" onclick="window.__openTeamNewsModal(${idx})">
+          ${a.image ? `<img src="${escapeHtml(a.image)}" alt="" loading="lazy" />` : ""}
+          <div class="news-body">
+            <div class="news-headline">${escapeHtml(a.title || "Untitled")}</div>
+            ${a.description ? `<p class="news-desc">${escapeHtml(a.description)}</p>` : ""}
+            <div class="news-meta">
+              <span class="source-pill">${escapeHtml(a.source || "News")}</span>
+              <span>${escapeHtml(formatTimeAgo(a.pubDate))}</span>
+            </div>
+          </div>
+        </div>
+      `).join("");
+}
+async function fillTeamNewsSection() {
+  const slot = document.getElementById("tp-team-news");
+  if (!slot || !activeTeamPage) return;
+  const { leaguePath, teamId, name, fullName } = activeTeamPage;
+  try {
+    const articles = await fetchTeamNewsArticles(leaguePath, teamId, name, fullName);
+    if (!activeTeamPage || activeTeamPage.tab !== "scores" || activeTeamPage.teamId !== teamId) return;
+    const liveSlot = document.getElementById("tp-team-news");
+    if (!liveSlot) return;
+    if (!articles.length) { liveSlot.innerHTML = ""; return; }
+    displayedTeamNewsArticles = articles.slice(0, 6);
+    liveSlot.innerHTML = `
+      <div class="tp-news-heading">Latest ${escapeHtml(name)} News</div>
+      ${renderTeamNewsCards(displayedTeamNewsArticles)}
+      <button type="button" class="tp-news-more" onclick="window.__switchTeamTab('news')">All ${escapeHtml(name)} news ›</button>`;
+  } catch {
+    const liveSlot = document.getElementById("tp-team-news");
+    if (liveSlot) liveSlot.innerHTML = "";
+  }
+}
+
 window.__switchTeamTab = async function(tab) {
   if (!activeTeamPage) return;
   activeTeamPage.tab = tab;
@@ -5265,7 +5345,8 @@ window.__switchTeamTab = async function(tab) {
     const events = await fetchTeamScheduleCached(leaguePath, teamId, false);
     if (!activeTeamPage || activeTeamPage.tab !== "scores") return;
     if (!events.length) {
-      tpBodyEl.innerHTML = `<div class="empty">No schedule available for this team yet.</div>`;
+      tpBodyEl.innerHTML = `<div class="empty">No schedule available for this team yet.</div><div id="tp-team-news"></div>`;
+      fillTeamNewsSection();
       return;
     }
 
@@ -5346,67 +5427,23 @@ window.__switchTeamTab = async function(tab) {
       `;
     }).join("");
 
-    tpBodyEl.innerHTML = `<div class="tp-sched-card"><div class="tp-sched-heading">Schedule & Results</div>${rowsHtml}</div>`;
+    tpBodyEl.innerHTML = `<div class="tp-sched-card"><div class="tp-sched-heading">Schedule & Results</div>${rowsHtml}</div><div id="tp-team-news"><div class="tp-news-heading">Latest ${escapeHtml(name)} News</div><div class="empty" style="padding:18px 0;">Loading team news...</div></div>`;
     hydrateAllOpenSlots(tpBodyEl);
+    fillTeamNewsSection();
     return;
   }
 
   if (tab === "news") {
     try {
-      const league = leagueMap[leaguePath] || { path: leaguePath, label: "", rss: [] };
-      const leagueLabel = league.label || "";
-      const teamFavs = [{ name }, ...(fullName && fullName !== name ? [{ name: fullName }] : [])];
-
-      const teamSearchJob = fetchRssFeed(buildTeamSearchFeed(fullName || name, league), leagueLabel, 6);
-
-      const rssJobs = (league.rss || []).map(feed =>
-        fetchRssFeed(feed, leagueLabel, 8).then(items =>
-          items.filter(item => {
-            const blob = `${item.title} ${item.description}`.toLowerCase();
-            return teamFavs.some(f => articleMatchesFav(blob, f));
-          })
-        )
-      );
-
-      const espnJob = fetchEspnTeamNews(leaguePath, teamId, leagueLabel);
-
-      const results = await Promise.allSettled([teamSearchJob, ...rssJobs, espnJob]);
+      const articles = await fetchTeamNewsArticles(leaguePath, teamId, name, fullName);
       if (!activeTeamPage || activeTeamPage.tab !== "news") return;
-
-      const seen = new Set();
-      const combined = [];
-      results.forEach(r => {
-        if (r.status !== "fulfilled") return;
-        r.value.forEach(item => {
-          const key = item.link || item.title;
-          if (!key || seen.has(key)) return;
-          seen.add(key);
-          combined.push(item);
-        });
-      });
-
-      combined.sort((a, b) => new Date(b.pubDate || 0) - new Date(a.pubDate || 0));
-
-      if (!combined.length) {
+      if (!articles.length) {
         displayedTeamNewsArticles = [];
         tpBodyEl.innerHTML = `<div class="empty">No readable in-app news found for ${escapeHtml(name)}.</div>`;
         return;
       }
-
-      displayedTeamNewsArticles = combined.slice(0, 25);
-      tpBodyEl.innerHTML = displayedTeamNewsArticles.map((a, idx) => `
-        <div class="news-card" role="button" tabindex="0" onclick="window.__openTeamNewsModal(${idx})">
-          ${a.image ? `<img src="${escapeHtml(a.image)}" alt="" loading="lazy" />` : ""}
-          <div class="news-body">
-            <div class="news-headline">${escapeHtml(a.title || "Untitled")}</div>
-            ${a.description ? `<p class="news-desc">${escapeHtml(a.description)}</p>` : ""}
-            <div class="news-meta">
-              <span class="source-pill">${escapeHtml(a.source || "News")}</span>
-              <span>${escapeHtml(formatTimeAgo(a.pubDate))}</span>
-            </div>
-          </div>
-        </div>
-      `).join("");
+      displayedTeamNewsArticles = articles;
+      tpBodyEl.innerHTML = renderTeamNewsCards(displayedTeamNewsArticles);
     } catch {
       tpBodyEl.innerHTML = `<div class="empty">Could not load team news right now.</div>`;
     }

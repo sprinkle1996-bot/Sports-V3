@@ -29,11 +29,15 @@ check("app.js syntax", r.returncode == 0, r.stderr.strip()[:200])
 
 # 2. Helpers whose absence breaks rendering (the V3.2 regression) + core engine entry points
 critical = ["isGamblingAd", "resolveWatchLink", "extractBroadcasts"]
+check("const defined: GAMBLING_AD_REGEX",
+      re.search(r"const\s+GAMBLING_AD_REGEX\s*=", app) is not None)
 for fn in critical:
     check(f"helper defined: {fn}", re.search(rf"function\s+{fn}\s*\(", app) is not None)
 
 # 3. Every literal getElementById target exists in index.html
-wanted = sorted(set(re.findall(r'getElementById\("([^"]+)"\)', app)))
+#    (IDs the app itself injects via innerHTML templates don't need to)
+dynamic_ids = set(re.findall(r'id="([A-Za-z0-9_-]+)"', app))
+wanted = sorted(set(re.findall(r'getElementById\("([^"]+)"\)', app)) - dynamic_ids)
 present = set(re.findall(r'id="([^"]+)"', index))
 missing = [i for i in wanted if i not in present]
 check(f"all {len(wanted)} element IDs present", not missing, f"missing: {missing}")
