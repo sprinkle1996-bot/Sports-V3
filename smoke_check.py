@@ -53,5 +53,37 @@ except Exception as e:
     ok = False
 check("manifest.json valid", ok)
 
+# 7. Desktop version (desktop/) — shares app.js, so it needs the same
+#    element IDs; a phone-only ID addition would break desktop silently.
+desktop = root / "desktop"
+if desktop.is_dir():
+    d_index = (desktop / "index.html").read_text()
+    d_js = (desktop / "desktop.js").read_text()
+    d_css = (desktop / "desktop.css").read_text()
+
+    r = subprocess.run(["node", "--check", str(desktop / "desktop.js")],
+                       capture_output=True, text=True)
+    check("desktop.js syntax", r.returncode == 0, r.stderr.strip()[:200])
+
+    d_wanted = sorted(set(wanted) | set(re.findall(r'getElementById\("([^"]+)"\)', d_js)))
+    d_present = set(re.findall(r'id="([^"]+)"', d_index))
+    d_missing = [i for i in d_wanted if i not in d_present]
+    check(f"desktop: all {len(d_wanted)} element IDs present", not d_missing,
+          f"missing: {d_missing}")
+
+    check("desktop.css braces balance", d_css.count("{") == d_css.count("}"),
+          f"{d_css.count('{')} open vs {d_css.count('}')} close")
+
+    # Shared assets must carry the same cache-bust version on desktop as phone
+    d_versions = re.findall(r'(?:styles\.css|app\.js)\?v=(\d+)', d_index)
+    check("desktop shared asset ?v= matches phone",
+          len(d_versions) == 2 and d_versions == versions, str(d_versions))
+
+    try:
+        json.loads((desktop / "manifest.json").read_text()); ok = True
+    except Exception:
+        ok = False
+    check("desktop manifest.json valid", ok)
+
 print("\n" + ("ALL CHECKS PASSED — safe to push" if not failures else f"DO NOT PUSH: {failures}"))
 sys.exit(1 if failures else 0)
