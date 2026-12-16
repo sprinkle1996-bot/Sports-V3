@@ -265,106 +265,257 @@ function renderDraftKingsPill() {
 }
 
 /* ---------- REDDIT GAME & POST-GAME THREAD LINKS ---------- */
-function renderRedditPills(leaguePath, awayName, homeName, eventName = "") {
+/* ---------- REDDIT GAME THREADS ----------
+   Pills start as a precise Reddit operator search, then resolve in
+   the background to the actual thread. Reddit blocks unauthenticated
+   API reads, so resolution uses the Arctic Shift archive (CORS-open,
+   near-real-time): fetch the subreddit's posts in a narrow window
+   around tip-off, then match locally on flair/title format + both
+   team names + posting time. Only a confident match replaces the
+   search link; anything ambiguous keeps the precise search. */
+const REDDIT_ARCHIVE_URL = "https://arctic-shift.photon-reddit.com/api/posts/search";
+const redditResolveCache = new Map();
+const redditGroupInflight = new Map();
+let redditPillObserver = null;
+let redditQueueTail = Promise.resolve();
+
+function redditThreadLabels(leaguePath) {
+  if (leaguePath.startsWith("soccer/") || leaguePath.startsWith("cricket/"))
+    return { live: "Match Thread", post: "Post-Match", livePhrase: "Match Thread", postPhrases: ["Post-Match Thread", "Post Match Thread"] };
+  if (leaguePath === "racing/f1")
+    return { live: "Race Thread", post: "Post-Race", livePhrase: "Race Discussion", postPhrases: ["Post-Race Discussion", "Post Race Discussion"] };
+  if (leaguePath === "golf/pga" || leaguePath === "golf/eur")
+    return { live: "Event Thread", post: "Post-Round", livePhrase: "Discussion", postPhrases: ["Post-Round", "Post Round"] };
+  return { live: "Game Thread", post: "Post Game", livePhrase: "Game Thread", postPhrases: ["Post Game Thread", "Postgame Thread", "[PGT]"] };
+}
+
+function redditSearchUrl(sub, kind, labels, awayName, homeName, eventName, eventDate) {
+  const ageDays = eventDate ? (Date.now() - new Date(eventDate).getTime()) / 86400000 : 0;
+  const t = ageDays > 25 ? "year" : ageDays > 6 ? "month" : "week";
+  const title = (v) => `title:"${String(v).replace(/"/g, "")}"`;
+  let q;
+  if (eventName && !awayName) {
+    const phrase = kind === "live" ? labels.livePhrase : labels.postPhrases[0];
+    q = `${title(phrase)} ${title(eventName)} self:true`;
+  } else if (kind === "live") {
+    q = `${title(labels.livePhrase)} ${title(awayName)} ${title(homeName)} self:true`;
+  } else {
+    const phrases = labels.postPhrases.map(title).join(" OR ");
+    q = `(${phrases}) ${title(awayName)} ${title(homeName)} self:true`;
+  }
+  return `https://www.reddit.com/r/${sub}/search/?restrict_sr=1&sort=new&t=${t}&q=${encodeURIComponent(q)}`;
+}
+
+function renderRedditPills(leaguePath, awayName, homeName, eventName = "", opts = {}) {
   const league = leagueMap[leaguePath];
   if (!league?.subreddit) return "";
   const sub = league.subreddit;
-  const base = `https://www.reddit.com/r/${sub}/search/?restrict_sr=1&sort=new&t=week&q=`;
+  const labels = redditThreadLabels(leaguePath);
+  const eventDate = opts.eventDate || "";
+  const state = opts.state || "";
+  const aliases = (opts.aliases || []).filter(Boolean).join("|");
+  const pill = (kind) => {
+    const href = redditSearchUrl(sub, kind, labels, awayName, homeName, eventName, eventDate);
+    return `<a class="reddit-pill" href="${href}" target="_blank" rel="noopener noreferrer" data-reddit-sub="${escapeHtml(sub)}" data-reddit-kind="${kind}" data-reddit-league="${escapeHtml(leaguePath)}" data-reddit-away="${escapeHtml(awayName)}" data-reddit-home="${escapeHtml(homeName)}" data-reddit-event="${escapeHtml(eventName)}" data-reddit-date="${escapeHtml(eventDate)}" data-reddit-state="${escapeHtml(state)}" data-reddit-aliases="${escapeHtml(aliases)}">💬 ${labels[kind]}</a>`;
+  };
+  return `\n    ${pill("live")}\n    ${pill("post")}\n  `;
+}
 
-  let liveLabel = "Game Thread";
-  let postLabel = "Post Game";
-  let liveQuery = "";
-  let postQuery = "";
+function normalizeThreadText(v) {
+  return String(v || "").toLowerCase()
+    .normalize("NFD").replace(/[\u0300-\u036f]/g, "")
+    .replace(/&/g, " and ")
+    .replace(/#\d+\b/g, " ")
+    .replace(/[^a-z0-9]+/g, " ")
+    .replace(/\s+/g, " ").trim();
+}
 
-  if (leaguePath.startsWith("soccer/") || leaguePath.startsWith("cricket/")) {
-    liveLabel = "Match Thread"; postLabel = "Post-Match";
-    liveQuery = `Match Thread ${awayName} ${homeName}`;
-    postQuery = `Post Match Thread ${awayName} ${homeName}`;
-  } else if (leaguePath === "racing/f1") {
-    liveLabel = "Race Thread"; postLabel = "Post-Race";
-    liveQuery = `Race Discussion ${eventName}`;
-    postQuery = `Post-Race Discussion ${eventName}`;
-  } else if (leaguePath === "golf/pga" || leaguePath === "golf/eur") {
-    liveLabel = "Event Thread"; postLabel = "Post-Round";
-    liveQuery = `${eventName} Discussion`;
-    postQuery = `${eventName} Post`;
-  } else {
-    liveQuery = `Game Thread ${awayName} ${homeName}`;
-    postQuery = `Post Game Thread ${awayName} ${homeName}`;
+const THREAD_NAME_STOP = new Set(["the","fc","cf","sc","afc","united","city","state","university","college","team","club"]);
+function teamMatchesTitle(titleNorm, names) {
+  for (const name of names) {
+    const n = normalizeThreadText(name);
+    if (!n) continue;
+    if (` ${titleNorm} `.includes(` ${n} `)) return true;
+    const words = n.split(" ").filter(w => w.length > 2 && !THREAD_NAME_STOP.has(w));
+    if (words.length >= 2 && words.every(w => ` ${titleNorm} `.includes(` ${w} `))) return true;
+    if (words.length === 1 && words[0].length >= 4 && ` ${titleNorm} `.includes(` ${words[0]} `)) return true;
   }
-
-  return `
-    <a class="reddit-pill" href="${base}${encodeURIComponent(liveQuery)}" target="_blank" rel="noopener noreferrer">💬 ${liveLabel}</a>
-    <a class="reddit-pill" href="${base}${encodeURIComponent(postQuery)}" target="_blank" rel="noopener noreferrer">💬 ${postLabel}</a>
-  `;
+  return false;
 }
 
-/* ---------- GAMBLING AD & PROMO FILTER ---------- */
-const GAMBLING_AD_REGEX = /\b(draftkings|fanduel|betmgm|caesars\s*sportsbook|bet365|espn\s*bet|fanatics\s*sportsbook|hard\s*rock\s*bet|betrivers|prizepicks|underdog\s*fantasy|sleeper\s*promo|sportsbook|promo\s*code|bonus\s*bets?|no\s*sweat|deposit\s*match|sign[\s-]?up\s*bonus|bet\s*\$\d+|get\s*\$\d+|best\s*bets?|player\s*props?|prop\s*bets?|same\s*game\s*parlay|parlay\s*picks?|ats\s*picks?|against\s*the\s*spread|moneyline\s*picks?|over\/under\s*picks?|how\s*to\s*bet|betting\s*odds|betting\s*picks?|odds,\s*picks|picks,\s*odds|free\s*picks|wager|gambling)\b/i;
-
-function isGamblingAd(article) {
-  const text = `${article.title || ""} ${article.description || ""} ${article.link || ""}`;
-  return GAMBLING_AD_REGEX.test(text);
+function classifyThreadPost(post) {
+  const hay = `${post.link_flair_text || ""} ${post.title || ""}`.toLowerCase();
+  if (/preview|index|weekly|daily discussion|prediction|trash talk|pregame|pre-game|pre-match|pre match|highlights?\b/.test(hay)) return "";
+  if (/post[-\s]?game|postgame|post[-\s]?match|post[-\s]?race|\[pgt\]|post[-\s]?round/.test(hay)) return "post";
+  if (/game thread|match thread|race thread|race discussion|live thread|event thread|discussion thread/.test(hay)) return "live";
+  return "";
 }
 
-/* ---------- HOW TO WATCH MAPPING ---------- */
-const YTTV_CHANNELS = [
-  "abc", "cbs", "nbc", "fox", "cw", "the cw",
-  "espn", "espn2", "espnu", "espnews", "espn deportes",
-  "fs1", "fs2", "tnt", "tbs", "trutv", "usa", "usa net", "cnbc",
-  "nfl net", "nfl network", "nba tv", "nbatv", "nhl net", "nhl network",
-  "golf", "golf channel", "cbssn", "cbs sports network",
-  "secn", "sec network", "accn", "acc network", "btn", "big ten network",
-  "ion", "pbs", "telemundo", "univision", "tudn"
-];
-
-const STREAMING_APPS = [
-  { match: ["espn+", "espn plus", "secn+", "accnx"], url: "https://www.espn.com/watch/" },
-  { match: ["peacock"], url: "https://www.peacocktv.com/watch/sports" },
-  { match: ["paramount+"], url: "https://www.paramountplus.com/live-tv/" },
-  { match: ["prime video", "amazon", "tnf"], url: "https://www.amazon.com/gp/video/sports" },
-  { match: ["apple tv", "appletv"], url: "https://tv.apple.com/sports" },
-  { match: ["max", "hbo max"], url: "https://play.max.com/sports" },
-  { match: ["netflix"], url: "https://www.netflix.com/" },
-  { match: ["f1 tv", "f1tv"], url: "https://f1tv.formula1.com/" },
-  { match: ["mlb.tv", "mlbtv"], url: "https://www.mlb.com/live-stream-games" },
-  { match: ["nfl+"], url: "https://www.nfl.com/plus/" },
-  { match: ["nba league pass"], url: "https://www.nba.com/watch/league-pass-stream" },
-  { match: ["hulu"], url: "https://www.hulu.com/hub/sports" },
-  { match: ["roku"], url: "https://therokuchannel.roku.com/" },
-  { match: ["willow"], url: "https://www.willow.tv/" }
-];
-
-function resolveWatchLink(channelName) {
-  const clean = (channelName || "").trim();
-  const lower = clean.toLowerCase();
-  if (!clean) return null;
-
-  for (const app of STREAMING_APPS) {
-    if (app.match.some(m => lower.includes(m))) {
-      return { channel: clean, url: app.url, type: "stream", text: `▶ ${clean}` };
+function scoreThreadMatch(post, pill) {
+  if (classifyThreadPost(post) !== pill.kind) return -1;
+  const titleNorm = normalizeThreadText(post.title);
+  let score = 3;
+  if (post.link_flair_text && classifyThreadPost({ title: "", link_flair_text: post.link_flair_text }) === pill.kind) score += 2;
+  if (/^\s*\[/.test(post.title || "")) score += 1;
+  if (/(bot|referee|automoderator|scores|mod)$/i.test(String(post.author || "").replace(/[^a-z]/gi, ""))) score += 1;
+  if (pill.away || pill.home) {
+    const awayNames = [pill.away, ...pill.aliases.filter(a => a.startsWith("away:")).map(a => a.slice(5))];
+    const homeNames = [pill.home, ...pill.aliases.filter(a => a.startsWith("home:")).map(a => a.slice(5))];
+    if (!teamMatchesTitle(titleNorm, awayNames)) return -1;
+    if (!teamMatchesTitle(titleNorm, homeNames)) return -1;
+    score += 6;
+  } else if (pill.event) {
+    const generic = new Set(["grand","prix","open","championship","tournament","pga","tour","presented","the","cup","classic","invitational","pro","am"]);
+    const tokens = normalizeThreadText(pill.event).split(" ").filter(w => w.length > 2 && !generic.has(w));
+    const hits = tokens.filter(w => ` ${titleNorm} `.includes(` ${w} `)).length;
+    if (!tokens.length || hits < Math.min(2, tokens.length)) return -1;
+    score += hits * 2;
+  } else return -1;
+  const startMs = pill.date ? new Date(pill.date).getTime() : NaN;
+  const createdMs = (post.created_utc || 0) * 1000;
+  if (!Number.isNaN(startMs) && createdMs) {
+    const deltaH = (createdMs - startMs) / 3600000;
+    if (pill.kind === "live") {
+      if (deltaH < -30 || deltaH > 8) return -1;
+      if (deltaH >= -6 && deltaH <= 2) score += 2;
+    } else {
+      if (deltaH < 0.5 || deltaH > 72) return -1;
+      if (deltaH >= 1 && deltaH <= 18) score += 2;
     }
   }
+  score += Math.min(2, Math.log10((post.num_comments || 0) + 1) / 2);
+  return score;
+}
 
-  if (YTTV_CHANNELS.some(ch => lower === ch || lower.startsWith(ch + " "))) {
-    return { channel: clean, url: "https://tv.youtube.com/live", type: "yttv", text: `▶ ${clean} · YTTV` };
+async function fetchArchivePosts(sub, afterMs, beforeMs, maxPages = 4) {
+  const posts = [];
+  let before = Math.floor(beforeMs / 1000);
+  const after = Math.floor(afterMs / 1000);
+  for (let page = 0; page < maxPages; page++) {
+    const params = new URLSearchParams({
+      subreddit: sub, sort: "desc", limit: "100",
+      after: String(after), before: String(before),
+      fields: "id,created_utc,title,author,link_flair_text,num_comments"
+    });
+    let data = null;
+    for (let attempt = 0; attempt < 3 && !data; attempt++) {
+      try {
+        const res = await fetch(`${REDDIT_ARCHIVE_URL}?${params}`, { signal: AbortSignal.timeout(15000) });
+        if (res.ok) data = await res.json();
+        else if (attempt < 2) await new Promise(r => setTimeout(r, 1500 * (attempt + 1)));
+      } catch {
+        if (attempt < 2) await new Promise(r => setTimeout(r, 1500 * (attempt + 1)));
+      }
+    }
+    if (!data) break;
+    const items = Array.isArray(data?.data) ? data.data : [];
+    if (!items.length) break;
+    posts.push(...items);
+    const oldest = Math.min(...items.map(i => i.created_utc || before));
+    if (items.length < 100 || oldest <= after + 1) break;
+    before = oldest - 1;
   }
-
-  return { channel: clean, url: null, type: "other", text: clean };
+  return posts;
 }
 
-function extractBroadcasts(comp) {
-  const names = new Set();
-  (comp?.broadcasts || []).forEach(b => {
-    if (Array.isArray(b.names)) b.names.forEach(n => names.add(n));
-    if (b.media?.shortName) names.add(b.media.shortName);
-  });
-  (comp?.geoBroadcasts || []).forEach(gb => {
-    if (gb.media?.shortName) names.add(gb.media.shortName);
-  });
-  return Array.from(names).map(resolveWatchLink).filter(Boolean);
+function redditPillData(el) {
+  return {
+    el,
+    sub: el.dataset.redditSub || "",
+    kind: el.dataset.redditKind || "live",
+    league: el.dataset.redditLeague || "",
+    away: el.dataset.redditAway || "",
+    home: el.dataset.redditHome || "",
+    event: el.dataset.redditEvent || "",
+    date: el.dataset.redditDate || "",
+    state: el.dataset.redditState || "",
+    aliases: (el.dataset.redditAliases || "").split("|").filter(Boolean)
+  };
 }
 
+function redditCacheKey(pill) {
+  return [pill.sub, pill.kind, pill.away, pill.home, pill.event, (pill.date || "").slice(0, 10)].join("|").toLowerCase();
+}
+
+async function resolveRedditGroup(pills) {
+  const first = pills[0];
+  const starts = pills.map(p => new Date(p.date).getTime()).filter(t => !Number.isNaN(t));
+  if (!starts.length) return;
+  const isPost = first.kind === "post";
+  const afterMs = Math.min(...starts) - (isPost ? 2 : 12) * 3600000;
+  const beforeMs = Math.max(...starts) + (isPost ? 72 : 4) * 3600000;
+  const posts = await fetchArchivePosts(first.sub, afterMs, Math.min(beforeMs, Date.now()));
+  if (!posts.length) return;
+  for (const pill of pills) {
+    const scored = posts
+      .map(post => ({ post, score: scoreThreadMatch(post, pill) }))
+      .filter(x => x.score >= 9)
+      .sort((a, b) => b.score - a.score);
+    let url = null;
+    if (scored.length && (scored.length === 1 || scored[0].score - scored[1].score >= 1.5)) {
+      url = `https://www.reddit.com/r/${first.sub}/comments/${scored[0].post.id}/`;
+    }
+    redditResolveCache.set(redditCacheKey(pill), { url, ts: Date.now() });
+    if (url && pill.el.isConnected) {
+      pill.el.href = url;
+      pill.el.classList.add("reddit-pill-direct");
+      pill.el.title = scored[0].post.title || "";
+    }
+  }
+}
+
+function queueRedditResolution(els) {
+  const groups = new Map();
+  for (const el of els) {
+    if (!el.isConnected || el.dataset.redditResolved) continue;
+    const pill = redditPillData(el);
+    const startMs = pill.date ? new Date(pill.date).getTime() : NaN;
+    if (Number.isNaN(startMs)) continue;
+    if (pill.kind === "live" && pill.state === "pre" && startMs - Date.now() > 2 * 3600000) continue;
+    if (pill.kind === "post" && pill.state !== "post") continue;
+    const cached = redditResolveCache.get(redditCacheKey(pill));
+    if (cached && (cached.url || Date.now() - cached.ts < 30 * 60000)) {
+      el.dataset.redditResolved = "1";
+      if (cached.url) { el.href = cached.url; el.classList.add("reddit-pill-direct"); }
+      continue;
+    }
+    el.dataset.redditResolved = "1";
+    const groupKey = `${pill.sub}|${pill.kind}|${(pill.date || "").slice(0, 10)}`;
+    if (!groups.has(groupKey)) groups.set(groupKey, []);
+    groups.get(groupKey).push(pill);
+  }
+  for (const [groupKey, pills] of groups) {
+    if (redditGroupInflight.has(groupKey)) {
+      // Same sub/kind/day already queued: append these pills to a follow-up pass
+      redditQueueTail = redditQueueTail.then(() => resolveRedditGroup(pills)).catch(() => {});
+      continue;
+    }
+    const run = redditQueueTail
+      .then(() => resolveRedditGroup(pills))
+      .catch(() => {})
+      .finally(() => { if (redditGroupInflight.get(groupKey) === run) redditGroupInflight.delete(groupKey); });
+    redditGroupInflight.set(groupKey, run);
+    redditQueueTail = run;
+  }
+}
+
+function hydrateRedditPills() {
+  const els = [...document.querySelectorAll(".reddit-pill[data-reddit-sub]:not([data-reddit-resolved])")];
+  if (!els.length) return;
+  const urgent = els.filter(el => el.closest(".game-card.pinned, .game-card[data-state='in']"));
+  if (urgent.length) queueRedditResolution(urgent);
+  const rest = els.filter(el => !urgent.includes(el));
+  if (!rest.length) return;
+  if (!("IntersectionObserver" in window)) { queueRedditResolution(rest); return; }
+  if (!redditPillObserver) {
+    redditPillObserver = new IntersectionObserver((entries) => {
+      const visible = entries.filter(e => e.isIntersecting).map(e => e.target);
+      visible.forEach(el => redditPillObserver.unobserve(el));
+      if (visible.length) queueRedditResolution(visible);
+    }, { rootMargin: "400px" });
+  }
+  rest.forEach(el => redditPillObserver.observe(el));
+}
 function renderWatchPills(comp) {
   const links = extractBroadcasts(comp);
   if (links.length === 0) return "";
@@ -4137,7 +4288,18 @@ function renderTeamCard(event, leaguePath, showLeaguePill = false, showEventDate
   const redditHtml = renderRedditPills(
     leaguePath,
     away?.team?.shortDisplayName || away?.team?.abbreviation || "",
-    home?.team?.shortDisplayName || home?.team?.abbreviation || ""
+    home?.team?.shortDisplayName || home?.team?.abbreviation || "",
+    "",
+    {
+      eventDate: event.date || comp?.date || "",
+      state,
+      aliases: [
+        away?.team?.displayName ? `away:${away.team.displayName}` : "",
+        away?.team?.name ? `away:${away.team.name}` : "",
+        home?.team?.displayName ? `home:${home.team.displayName}` : "",
+        home?.team?.name ? `home:${home.team.name}` : ""
+      ]
+    }
   );
   const oddsHtml = renderOddsStrip(comp, state, away, home);
 
@@ -4268,7 +4430,7 @@ function renderLeaderboardCard(event, leaguePath, onlyPinned = false, sourceTour
   const dkHtml = renderDraftKingsPill(comp, actualTourPath, state);
   const eventTitle = event.name || event.shortName || "Event";
   const isMajor = isGolf && isGolfMajor(eventTitle);
-  const redditHtml = renderRedditPills(isGolf ? "golf/pga" : leaguePath, "", "", event.shortName || event.name || "");
+  const redditHtml = renderRedditPills(isGolf ? "golf/pga" : leaguePath, "", "", event.shortName || event.name || "", { eventDate: event.date || comp?.date || "", state });
 
   const eventMatches = matchesSearch(eventTitle);
   const pinnedItems = [];
@@ -4418,7 +4580,7 @@ function renderCurrentScoreboard() {
     contentEl.innerHTML = filtered.length
       ? filtered.map(c => c.html).join("")
       : `<div class="empty">${getEmptyStatusMessage()}</div>`;
-    hydrateAllOpenSlots();
+    hydrateAllOpenSlots(); hydrateRedditPills();
     return;
   }
 
@@ -4433,7 +4595,7 @@ function renderCurrentScoreboard() {
 
   filtered.sort((a, b) => Number(b.isPinned) - Number(a.isPinned) || getStatePriority(a.state) - getStatePriority(b.state) || a.idx - b.idx);
   contentEl.innerHTML = filtered.map(c => c.html).join("");
-  hydrateAllOpenSlots();
+  hydrateAllOpenSlots(); hydrateRedditPills();
 }
 
 /* ---------- MY TEAMS & UNIVERSAL TEAM SCHEDULE FETCHER ---------- */
@@ -4602,7 +4764,7 @@ function renderCombinedScoreboard() {
   }
 
   contentEl.innerHTML = filtered.map(c => c.html).join("");
-  hydrateAllOpenSlots();
+  hydrateAllOpenSlots(); hydrateRedditPills();
 }
 
 async function loadCombinedScores(silent = false) {
@@ -4745,7 +4907,7 @@ function renderAllLiveScoreboard() {
   }
 
   contentEl.innerHTML = sectionsHtml.join("");
-  hydrateAllOpenSlots();
+  hydrateAllOpenSlots(); hydrateRedditPills();
 }
 
 async function loadAllLiveScores(silent = false) {

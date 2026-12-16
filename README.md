@@ -46,8 +46,9 @@ pins carry over if both are ever served from the same origin); full-screen team 
 news, standings, stats, roster, depth chart); player stat sheets and
 golfer scorecards; playoff brackets and Top 25 filtering; field /
 court / diamond / rink / pitch trackers; box-score drawers with plays,
-players, highlights and recaps; in-app news reader; watch links and
-Reddit threads; search; pull to refresh; 30-second background refresh
+players, highlights and recaps; in-app news reader; watch links;
+Reddit game/post-game thread pills that resolve to the actual thread
+(see below); search; pull to refresh; 30-second background refresh
 and the 6-second surgical live poller; installable PWA with an
 offline app shell (live data is never cached).
 
@@ -56,10 +57,19 @@ offline app shell (live data is never cached).
 Deliberately conservative under the hood, so nothing V2 does can
 regress:
 
-- `app.js` is V2's engine with three small, reviewable changes: the
-  new icon generator, the ad-free sportsbook removal, and an additive
-  V3 chrome block at the end (appearance, header, score flash). The
-  other ~6,100 lines are byte-identical to V2.
+- `app.js` is V2's engine with small, reviewable changes: the new
+  icon generator, the ad-free sportsbook removal, an additive V3
+  chrome block at the end (appearance, header, score flash), and the
+  Reddit thread resolver. The rest is byte-identical to V2.
+- **Reddit threads resolve to the actual thread.** Pills start as a
+  precise Reddit operator search
+  (`title:"Game Thread" title:"Clemson" title:"South Carolina"`),
+  then resolve in the background via the Arctic Shift archive
+  (Reddit blocks unauthenticated API reads): the subreddit's posts
+  around tip-off are matched locally on flair/title format, both
+  team names, and posting time, and only a confident match replaces
+  the search link (orange-tinted pill). Pinned/live cards resolve
+  immediately, others when scrolled into view.
 - `styles.css` is V2's stylesheet intact, with the V3 design layer
   appended. Every class V2 renders keeps its layout; the layer
   re-skins it. (A future cleanup can delete the overridden V2 rules
@@ -71,7 +81,8 @@ regress:
 Data sources are unchanged: ESPN's public site API for scores,
 standings, rosters and stats; per-league RSS through the existing
 Cloudflare Worker (`sportshub-news.sprinkle1996.workers.dev`) merged
-with ESPN news; outbound watch / Reddit / YouTube links. No keys, no
+with ESPN news; the Arctic Shift Reddit archive for thread
+resolution; outbound watch / Reddit / YouTube links. No keys, no
 build step, no ads.
 
 ## Running locally

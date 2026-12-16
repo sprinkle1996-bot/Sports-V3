@@ -3494,3 +3494,6 @@ button { transition: transform 0.22s var(--spring), background-color 0.2s ease, 
   .tp-sched-card { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   .tp-sched-card > .tp-game-item:has(.box-drawer.open) { grid-column: 1 / -1; }
 }
+
+/* Reddit pill resolved to the actual thread (vs precise search fallback) */
+.reddit-pill-direct { border-color: rgba(255, 69, 0, 0.45); }
