@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="auto">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#f2f2f7" />
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#000000" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-title" content="Sports" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="description" content="Sports V3 — live scores, standings, brackets, team pages and news across 11 leagues. Ad-free, installable, no build step." />
+  <title>Sports</title>
+  <script>
+    /* Apply the saved appearance before first paint (no flash). */
+    try {
+      var savedTheme = localStorage.getItem("sportsHubTheme_v3");
+      if (savedTheme === "light" || savedTheme === "dark") {
+        document.documentElement.dataset.theme = savedTheme;
+      }
+    } catch (e) {}
+  </script>
+  <link id="favicon-link" rel="icon" type="image/svg+xml" href="icon.svg" />
+  <link id="apple-icon-link" rel="apple-touch-icon" sizes="180x180" href="icon.svg" />
+  <link rel="manifest" href="manifest.json" />
+  <link rel="stylesheet" href="styles.css?v=1" />
+</head>
+<body>
+  <div class="app-shell">
+    <div class="sticky-header">
+      <div class="top-bar">
+        <div class="title-block">
+          <div class="title-eyebrow" id="v3-date">Today</div>
+          <h1>Sports</h1>
+          <div class="title-sub" id="v3-live-summary" aria-live="polite"></div>
+        </div>
+        <div class="header-actions">
+          <button type="button" class="icon-btn" id="fav-toggle-btn" aria-label="Pinned teams and players">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.6l2.5 5.2 5.7.7-4.2 4 1.1 5.6L12 16.4l-5.1 2.7L8 13.5l-4.2-4 5.7-.7z"/></svg>
+            <span>Pins</span>
+          </button>
+          <button type="button" class="icon-btn icon-only" id="theme-btn" aria-label="Appearance: automatic. Tap to change.">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3a9 9 0 1 0 9 9 9.6 9.6 0 0 1-9-9zm0 2.2A6.8 6.8 0 1 1 5.2 12 6.8 6.8 0 0 1 12 5.2z" fill-rule="evenodd"/></svg>
+          </button>
+          <button type="button" class="icon-btn icon-only" id="refresh-btn" aria-label="Refresh">
+            <span aria-hidden="true">
+              <svg viewBox="0 0 24 24"><path d="M20.5 12a8.5 8.5 0 1 1-2.5-6.1M20.8 3.4v5h-5" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            </span>
+          </button>
+        </div>
+      </div>
+      <nav class="controls" id="league-buttons" aria-label="Leagues"></nav>
+    </div>
+
+    <div class="ptr-indicator" id="ptr-indicator">Pull to refresh</div>
+
+    <main class="main">
+      <section class="fav-panel" id="fav-panel" aria-label="Pinned teams and players">
+        <div class="fav-panel-header">
+          <div class="fav-panel-title" id="fav-panel-title">Pinned</div>
+          <button type="button" class="reset-order-btn" id="reset-order-btn">Reset Tab Order</button>
+        </div>
+        <form class="fav-form" id="fav-form">
+          <select id="fav-league-select" style="display:none;" aria-label="League for new pin"></select>
+          <input type="text" id="fav-input" placeholder="Add team or player..." autocomplete="off" />
+          <button type="submit">Add</button>
+        </form>
+        <div class="fav-chips" id="fav-chips"></div>
+        <p class="fav-hint">Press and hold a league pill up top to drag it into your order.</p>
+      </section>
+
+      <div class="search-wrap">
+        <span class="search-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24"><circle cx="10.8" cy="10.8" r="6.4" fill="none" stroke="currentColor" stroke-width="2.2"/><path d="M15.6 15.6L21 21" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg>
+        </span>
+        <input
+          type="search"
+          class="search-input"
+          id="search-input"
+          placeholder="Search teams, players, headlines"
+          autocomplete="off"
+          aria-label="Search teams, players, or headlines"
+        />
+        <button type="button" class="search-clear" id="search-clear" aria-label="Clear search">×</button>
+        <div class="search-team-results" id="search-team-results"></div>
+      </div>
+
+      <div class="date-bar" id="date-bar">
+        <div class="date-segmented" id="date-tabs">
+          <button type="button" data-date-mode="yesterday">Yesterday</button>
+          <button type="button" data-date-mode="today" class="active">Today</button>
+          <button type="button" data-date-mode="tomorrow">Tomorrow</button>
+        </div>
+        <div class="custom-date-wrap">
+          <span class="custom-date-btn" id="custom-date-label">Date</span>
+          <input type="date" class="custom-date-input" id="custom-date-input" aria-label="Pick a date" />
+        </div>
+      </div>
+
+      <div class="status-filter" id="status-filter">
+        <div class="segmented three-col" id="status-filter-tabs">
+          <button type="button" data-status="all" class="active" id="status-all-btn">All</button>
+          <button type="button" data-status="live" id="status-live-btn"><span class="live-dot">●</span> Live</button>
+          <button type="button" data-status="final" id="status-final-btn">Final</button>
+        </div>
+      </div>
+
+      <div class="standings-mode-bar" id="standings-mode-bar">
+        <div class="segmented" id="standings-mode-tabs">
+          <button type="button" data-st-mode="tables" class="active">Tables</button>
+          <button type="button" data-st-mode="bracket">Playoff Bracket</button>
+        </div>
+      </div>
+
+      <div class="college-filter" id="college-filter">
+        <div class="segmented" id="college-filter-tabs">
+          <button type="button" data-filter="all" class="active" id="college-all-label">All FBS</button>
+          <button type="button" data-filter="top25">Top 25</button>
+        </div>
+      </div>
+
+      <div class="golf-filter" id="golf-filter">
+        <div class="segmented three-col" id="golf-filter-tabs">
+          <button type="button" data-golf-tour="all" class="active">All Golf</button>
+          <button type="button" data-golf-tour="pga">PGA Tour</button>
+          <button type="button" data-golf-tour="eur">DP World Tour</button>
+        </div>
+      </div>
+
+      <div id="content" aria-live="off">Loading...</div>
+
+      <footer class="v3-footer">
+        Sports V3 · Ad-free · Scores via ESPN, headlines via RSS
+      </footer>
+    </main>
+  </div>
+
+  <!-- Floating glass tab bar (Scores / Standings / News) -->
+  <div class="segmented-row tab-bar" id="view-tabs-row">
+    <div class="segmented three-col" id="view-tabs" role="tablist" aria-label="Views">
+      <button type="button" data-view="scores" class="active" role="tab">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="14" rx="3.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M3.5 12h17" stroke="currentColor" stroke-width="1.9"/></svg>
+        <span>Scores</span>
+      </button>
+      <button type="button" data-view="standings" role="tab">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 20V10M12 20V4M19 20v-7" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>
+        <span>Standings</span>
+      </button>
+      <button type="button" data-view="news" role="tab">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="14" height="14" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M17.5 9h1.6a1.9 1.9 0 0 1 1.9 1.9V17a2 2 0 0 1-2 2H6" fill="none" stroke="currentColor" stroke-width="1.9"/><path d="M6.8 9h7M6.8 12.4h7M6.8 15.8h4.6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
+        <span>News</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- Full-Screen Team Page Overlay -->
+  <div class="team-page" id="team-page" role="dialog" aria-modal="true" aria-labelledby="tp-name">
+    <div class="team-page-shell">
+      <div class="team-hero" id="tp-hero">
+        <img class="team-hero-watermark" id="tp-watermark" src="" alt="" style="display:none;" />
+        <div class="team-hero-top">
+          <button type="button" class="team-back-btn" onclick="window.__closeTeamPage()" aria-label="Back">‹</button>
+          <button type="button" class="team-follow-btn" id="tp-follow-btn" onclick="window.__toggleTeamPageFollow()">Follow</button>
+        </div>
+        <div class="team-hero-info">
+          <h2 class="team-hero-name" id="tp-name">Team</h2>
+          <div class="team-hero-sub" id="tp-sub">Loading...</div>
+        </div>
+      </div>
+      <div class="team-tabs" id="tp-tabs">
+        <button type="button" data-tp-tab="scores" class="active" onclick="window.__switchTeamTab('scores')">Scores</button>
+        <button type="button" data-tp-tab="news" onclick="window.__switchTeamTab('news')">News</button>
+        <button type="button" data-tp-tab="standings" onclick="window.__switchTeamTab('standings')">Standings</button>
+        <button type="button" data-tp-tab="stats" onclick="window.__switchTeamTab('stats')">Stats</button>
+        <button type="button" data-tp-tab="roster" onclick="window.__switchTeamTab('roster')">Roster</button>
+        <button type="button" data-tp-tab="depth" onclick="window.__switchTeamTab('depth')">Depth Chart</button>
+      </div>
+      <div class="team-body" id="tp-body"></div>
+    </div>
+  </div>
+
+  <!-- In-App Player Season Stats & Golfer Scorecard Sheet -->
+  <div class="player-modal-backdrop" id="player-modal-backdrop" onclick="if (event.target === this) window.__closePlayerModal()">
+    <div class="player-modal" role="dialog" aria-modal="true" aria-labelledby="pm-name">
+      <div class="sheet-grabber" aria-hidden="true"></div>
+      <div class="player-modal-header">
+        <div class="player-modal-id">
+          <img class="player-modal-avatar" id="pm-avatar" src="" alt="" style="display:none;" />
+          <div style="min-width:0;">
+            <div class="player-modal-name" id="pm-name">Player</div>
+            <div class="player-modal-sub" id="pm-sub"></div>
+          </div>
+        </div>
+        <button type="button" class="player-modal-close" onclick="window.__closePlayerModal()" aria-label="Close">✕</button>
+      </div>
+      <div class="player-modal-body" id="pm-body">
+        <div class="empty" style="padding:24px 0;">Loading season stats...</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- In-App News Article Reader Sheet -->
+  <div class="player-modal-backdrop" id="news-modal-backdrop" onclick="if (event.target === this) window.__closeNewsModal()">
+    <div class="player-modal" role="dialog" aria-modal="true" aria-labelledby="nm-source">
+      <div class="sheet-grabber" aria-hidden="true"></div>
+      <div class="player-modal-header">
+        <div style="min-width:0;">
+          <div class="player-modal-name" id="nm-source">Article</div>
+          <div class="player-modal-sub" id="nm-meta"></div>
+        </div>
+        <button type="button" class="player-modal-close" onclick="window.__closeNewsModal()" aria-label="Close">✕</button>
+      </div>
+      <div class="player-modal-body" id="nm-body"></div>
+    </div>
+  </div>
+
+  <script src="app.js?v=1"></script>
+  <script>
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => {
+        navigator.serviceWorker.register("sw.js").catch(() => {});
+      });
+    }
+  </script>
+</body>
+</html>
