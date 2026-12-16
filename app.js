@@ -500,6 +500,10 @@ function queueRedditResolution(els) {
 }
 
 function hydrateRedditPills() {
+  try { hydrateRedditPillsInner(); } catch { /* thread resolution must never break scores */ }
+}
+
+function hydrateRedditPillsInner() {
   const els = [...document.querySelectorAll(".reddit-pill[data-reddit-sub]:not([data-reddit-resolved])")];
   if (!els.length) return;
   const urgent = els.filter(el => el.closest(".game-card.pinned, .game-card[data-state='in']"));
@@ -516,6 +520,69 @@ function hydrateRedditPills() {
   }
   rest.forEach(el => redditPillObserver.observe(el));
 }
+function isGamblingAd(article) {
+  const text = `${article.title || ""} ${article.description || ""} ${article.link || ""}`;
+  return GAMBLING_AD_REGEX.test(text);
+}
+
+/* ---------- HOW TO WATCH MAPPING ---------- */
+const YTTV_CHANNELS = [
+  "abc", "cbs", "nbc", "fox", "cw", "the cw",
+  "espn", "espn2", "espnu", "espnews", "espn deportes",
+  "fs1", "fs2", "tnt", "tbs", "trutv", "usa", "usa net", "cnbc",
+  "nfl net", "nfl network", "nba tv", "nbatv", "nhl net", "nhl network",
+  "golf", "golf channel", "cbssn", "cbs sports network",
+  "secn", "sec network", "accn", "acc network", "btn", "big ten network",
+  "ion", "pbs", "telemundo", "univision", "tudn"
+];
+
+const STREAMING_APPS = [
+  { match: ["espn+", "espn plus", "secn+", "accnx"], url: "https://www.espn.com/watch/" },
+  { match: ["peacock"], url: "https://www.peacocktv.com/watch/sports" },
+  { match: ["paramount+"], url: "https://www.paramountplus.com/live-tv/" },
+  { match: ["prime video", "amazon", "tnf"], url: "https://www.amazon.com/gp/video/sports" },
+  { match: ["apple tv", "appletv"], url: "https://tv.apple.com/sports" },
+  { match: ["max", "hbo max"], url: "https://play.max.com/sports" },
+  { match: ["netflix"], url: "https://www.netflix.com/" },
+  { match: ["f1 tv", "f1tv"], url: "https://f1tv.formula1.com/" },
+  { match: ["mlb.tv", "mlbtv"], url: "https://www.mlb.com/live-stream-games" },
+  { match: ["nfl+"], url: "https://www.nfl.com/plus/" },
+  { match: ["nba league pass"], url: "https://www.nba.com/watch/league-pass-stream" },
+  { match: ["hulu"], url: "https://www.hulu.com/hub/sports" },
+  { match: ["roku"], url: "https://therokuchannel.roku.com/" },
+  { match: ["willow"], url: "https://www.willow.tv/" }
+];
+
+function resolveWatchLink(channelName) {
+  const clean = (channelName || "").trim();
+  const lower = clean.toLowerCase();
+  if (!clean) return null;
+
+  for (const app of STREAMING_APPS) {
+    if (app.match.some(m => lower.includes(m))) {
+      return { channel: clean, url: app.url, type: "stream", text: `▶ ${clean}` };
+    }
+  }
+
+  if (YTTV_CHANNELS.some(ch => lower === ch || lower.startsWith(ch + " "))) {
+    return { channel: clean, url: "https://tv.youtube.com/live", type: "yttv", text: `▶ ${clean} · YTTV` };
+  }
+
+  return { channel: clean, url: null, type: "other", text: clean };
+}
+
+function extractBroadcasts(comp) {
+  const names = new Set();
+  (comp?.broadcasts || []).forEach(b => {
+    if (Array.isArray(b.names)) b.names.forEach(n => names.add(n));
+    if (b.media?.shortName) names.add(b.media.shortName);
+  });
+  (comp?.geoBroadcasts || []).forEach(gb => {
+    if (gb.media?.shortName) names.add(gb.media.shortName);
+  });
+  return Array.from(names).map(resolveWatchLink).filter(Boolean);
+}
+
 function renderWatchPills(comp) {
   const links = extractBroadcasts(comp);
   if (links.length === 0) return "";
