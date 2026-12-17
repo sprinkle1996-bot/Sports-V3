@@ -1605,13 +1605,39 @@ function renderYouTubeCardsHtml(videos) {
   `).join("");
 }
 
+/* Rerank YouTube search results: official full-game highlights first,
+   trailers/podcasts/reactions last. */
+function rankYouTubeHighlights(items, teamKeywords = [], leaguePath = "") {
+  const officialChannels = new Set(
+    (leagueMap[leaguePath]?.ytChannels || []).map(c => c.name.toLowerCase())
+  );
+  const needles = teamKeywords.map(k => (k || "").toLowerCase().trim()).filter(k => k.length >= 3);
+  const score = (v) => {
+    const title = (v.title || "").toLowerCase();
+    const channel = (v.channelName || "").toLowerCase();
+    let s = 0;
+    if (/\b(full game|extended|game) highlights?\b/.test(title)) s += 40;
+    else if (/\bhighlights?\b/.test(title)) s += 25;
+    needles.forEach(n => { if (title.includes(n)) s += 8; });
+    if (officialChannels.has(channel)) s += 20;
+    if (/digital network|athletics|official|network$/.test(channel)) s += 12;
+    if (/trailer|teaser|preview|podcast|reaction|pixel|locked on|press conference|postgame press|mic'?d up/.test(title)) s -= 50;
+    return s;
+  };
+  return items
+    .map((v, i) => ({ v, i, s: score(v) }))
+    .sort((a, b) => b.s - a.s || a.i - b.i)
+    .map(x => x.v);
+}
+
 async function loadYouTubeMatchesIntoSlot(slotEl, leaguePath, teamKeywords, searchQueryText = "") {
   if (!slotEl) return;
 
   if (searchQueryText) {
     const apiMatches = await fetchYouTubeSearchHighlights(searchQueryText, 10);
     if (apiMatches.length > 0) {
-      slotEl.innerHTML = renderYouTubeCardsHtml(apiMatches.slice(0, 6));
+      const ranked = rankYouTubeHighlights(apiMatches, teamKeywords, leaguePath);
+      slotEl.innerHTML = renderYouTubeCardsHtml(ranked.slice(0, 6));
       return;
     }
   }
