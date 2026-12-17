@@ -3918,6 +3918,42 @@ function renderPlaysHtml(data, leaguePath, activeMode = "drives") {
     allDrives.push({ ...currentDrive, __isCurrent: isLiveGame });
   }
 
+  /* Team logo lookup so every key play is tagged with its team */
+  const playTeamMap = new Map();
+  const playTeamsList = [];
+  (data.header?.competitions?.[0]?.competitors || []).forEach(c => {
+    const t = c.team || {};
+    const info = {
+      logo: t.logos?.[0]?.href || t.logo || "",
+      abbr: t.abbreviation || "",
+      name: t.shortDisplayName || t.displayName || ""
+    };
+    playTeamsList.push({ ...info, fullName: t.displayName || "" });
+    if (t.id) playTeamMap.set(String(t.id), info);
+    if (t.abbreviation) playTeamMap.set(t.abbreviation.toUpperCase(), info);
+  });
+  const resolvePlayTeam = (play, fallbackTeam) => {
+    const t = play?.team || fallbackTeam || {};
+    const direct = t.logos?.[0]?.href || t.logo || "";
+    let mapped = (t.id && playTeamMap.get(String(t.id)))
+      || (t.abbreviation && playTeamMap.get(t.abbreviation.toUpperCase()))
+      || null;
+    if (!mapped && !direct) {
+      // Commentary-style items often carry no team; infer from the text
+      // (e.g. "Foul by X (Hull City)", "Goal! Hull City 2, ...").
+      const text = `${play?.text || ""} ${play?.shortText || ""}`.toLowerCase();
+      mapped = playTeamsList.find(info =>
+        (info.fullName && text.includes(info.fullName.toLowerCase()))
+        || (info.name && info.name.length > 2 && text.includes(info.name.toLowerCase()))
+      ) || null;
+    }
+    return {
+      logo: direct || mapped?.logo || "",
+      abbr: t.abbreviation || mapped?.abbr || "",
+      name: t.displayName || t.shortDisplayName || mapped?.name || ""
+    };
+  };
+
   const soccerFeed = isSoccer ? getSoccerFeedItems(data) : [];
 
   let rightTitle = "Key Plays";
@@ -3939,7 +3975,7 @@ function renderPlaysHtml(data, leaguePath, activeMode = "drives") {
     emptyRightMsg = "No goals scored yet.";
     const goalSource = soccerFeed.length ? soccerFeed : (data.keyEvents || []);
     keyPlays = goalSource.filter(p =>
-      p.scoringPlay || /\b(goal!?|penalty\s*-\s*scored|own goal)\b/i.test(`${p.type?.text || ""} ${p.text || ""}`)
+      p.scoringPlay || /\b(goal!?|penalty\s*-\s*scored|own goal)\b/i.test(p.type?.text || "")
     );
   } else if (isBaseball) {
     rightTitle = "Runs";
@@ -3979,7 +4015,7 @@ function renderPlaysHtml(data, leaguePath, activeMode = "drives") {
     </div>
   `;
 
-  const renderPlayRows = (list) => list.map(p => {
+  const renderPlayRows = (list, fallbackTeam = null) => list.map(p => {
     const periodPrefix = (isFootball || leaguePath === "basketball/nba") ? "Q" : "P";
     const period = isSoccer
       ? ""
@@ -3996,13 +4032,19 @@ function renderPlaysHtml(data, leaguePath, activeMode = "drives") {
       else if (txt.includes("yellow card")) soccerBadge = "🟨 ";
       else if (txt.includes("substitution")) soccerBadge = "🔁 ";
     }
-    const teamTag = isSoccer && p.team?.abbreviation ? p.team.abbreviation : "";
-    const meta = [period, clock, teamTag, downDist].filter(Boolean).join(" · ") + scoreLine;
+    const playTeam = resolvePlayTeam(p, fallbackTeam);
+    const meta = [period, clock, playTeam.abbr, downDist].filter(Boolean).join(" · ") + scoreLine;
+    const logoHtml = playTeam.logo
+      ? `<img class="play-team-logo" src="${escapeHtml(playTeam.logo)}" alt="${escapeHtml(playTeam.name || playTeam.abbr)}" loading="lazy" onerror="this.style.display='none'" />`
+      : `<span class="play-team-logo play-team-logo-fallback" aria-hidden="true">${escapeHtml((playTeam.abbr || "•").slice(0, 3))}</span>`;
 
     return `
       <div class="play-item">
-        ${meta ? `<div class="play-clock">${soccerBadge}${escapeHtml(meta)}</div>` : ""}
-        <div>${escapeHtml(p.text || p.shortText || p.type?.text || "")}</div>
+        ${logoHtml}
+        <div class="play-item-body">
+          ${meta ? `<div class="play-clock">${soccerBadge}${escapeHtml(meta)}</div>` : ""}
+          <div>${escapeHtml(p.text || p.shortText || p.type?.text || "")}</div>
+        </div>
       </div>
     `;
   }).join("");
@@ -4023,12 +4065,13 @@ function renderPlaysHtml(data, leaguePath, activeMode = "drives") {
       const badgeClass = drive.__isCurrent ? "live" : (isScoringDrive ? "scoring" : "");
       const desc = drive.description || (drive.plays?.length ? `${drive.plays.length} plays` : "");
       const playsHtml = (drive.plays && drive.plays.length)
-        ? renderPlayRows(drive.plays)
+        ? renderPlayRows(drive.plays, drive.team)
         : `<div class="empty" style="padding:10px 0;">No plays in this drive yet.</div>`;
       return `
         <details class="drive-details" ${idx === 0 ? "open" : ""}>
           <summary class="drive-summary-bar">
             <div class="drive-sum-left">
+              ${resolvePlayTeam({}, drive.team).logo ? `<img class="play-team-logo" src="${escapeHtml(resolvePlayTeam({}, drive.team).logo)}" alt="" loading="lazy" onerror="this.style.display='none'" />` : ""}
               <span class="drive-team-abbr">${escapeHtml(teamAbbr)}</span>
               <span class="drive-desc-text">${escapeHtml(desc)}</span>
             </div>

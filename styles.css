@@ -3628,3 +3628,30 @@ button { transition: transform 0.22s var(--spring), background-color 0.2s ease, 
   cursor: pointer;
 }
 .tp-news-more:hover { background: var(--fill-strong); }
+
+/* Team logo on every play row */
+.play-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}
+.play-team-logo {
+  width: 28px;
+  height: 28px;
+  flex: 0 0 auto;
+  object-fit: contain;
+  margin-top: 1px;
+}
+.play-team-logo-fallback {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 50%;
+  background: var(--fill-strong);
+  color: var(--text-sec);
+  font-size: 0.55rem;
+  font-weight: 800;
+}
+.play-item-body { flex: 1; min-width: 0; }
+.drive-sum-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.drive-sum-left .play-team-logo { width: 24px; height: 24px; margin-top: 0; }
