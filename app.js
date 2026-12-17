@@ -1638,20 +1638,65 @@ function extractYtVideoId(link, guid) {
   return match ? match[1] : "";
 }
 
+/* YouTube search costs ~100 quota units per call against a shared
+   ~10,000/day budget (everyone using the app draws from the same key),
+   so results are cached three ways: in-flight dedupe (parallel drawer
+   hydrations share one request), the session Map, and localStorage for
+   6 hours so closing/reopening the app or pull-to-refresh doesn't
+   re-burn quota for the same game. Only non-empty results persist —
+   an empty result usually means the highlight hasn't uploaded yet. */
+const YT_SEARCH_STORE_KEY = "sportsHubYtHighlights_v1";
+const YT_SEARCH_TTL_MS = 6 * 60 * 60 * 1000;
+const ytSearchInFlight = new Map();
+
+function readStoredYtSearch(key) {
+  try {
+    const store = JSON.parse(localStorage.getItem(YT_SEARCH_STORE_KEY) || "{}");
+    const hit = store[key];
+    if (hit && Array.isArray(hit.items) && hit.items.length &&
+        Date.now() - hit.t < YT_SEARCH_TTL_MS) return hit.items;
+  } catch {}
+  return null;
+}
+
+function storeYtSearch(key, items) {
+  if (!items.length) return;
+  try {
+    const store = JSON.parse(localStorage.getItem(YT_SEARCH_STORE_KEY) || "{}");
+    store[key] = { t: Date.now(), items };
+    const keys = Object.keys(store).sort((a, b) => store[a].t - store[b].t);
+    while (keys.length > 60) delete store[keys.shift()];
+    localStorage.setItem(YT_SEARCH_STORE_KEY, JSON.stringify(store));
+  } catch {}
+}
+
 async function fetchYouTubeSearchHighlights(query, days = 10) {
   const key = `${query.toLowerCase()}|${days}`;
   if (ytHighlightSearchCache.has(key)) return ytHighlightSearchCache.get(key);
-  try {
-    const url = `${NEWS_WORKER_URL}/highlights?q=${encodeURIComponent(query)}&days=${days}&max=6`;
-    const res = await fetch(url);
-    if (!res.ok) return [];
-    const data = await res.json();
-    if (data.status !== "ok" || !Array.isArray(data.items)) return [];
-    ytHighlightSearchCache.set(key, data.items);
-    return data.items;
-  } catch {
-    return [];
+  const stored = readStoredYtSearch(key);
+  if (stored) {
+    ytHighlightSearchCache.set(key, stored);
+    return stored;
   }
+  if (ytSearchInFlight.has(key)) return ytSearchInFlight.get(key);
+  const request = (async () => {
+    try {
+      const url = `${NEWS_WORKER_URL}/highlights?q=${encodeURIComponent(query)}&days=${days}&max=6`;
+      const res = await fetch(url);
+      if (!res.ok) return [];
+      const data = await res.json();
+      if (data.status !== "ok" || !Array.isArray(data.items)) return [];
+      ytHighlightSearchCache.set(key, data.items);
+      storeYtSearch(key, data.items);
+      return data.items;
+    } catch {
+      return [];
+    } finally {
+      ytSearchInFlight.delete(key);
+    }
+  })();
+  ytSearchInFlight.set(key, request);
+  return request;
 }
 
 async function fetchYouTubeChannelVideos(channel) {
