@@ -229,3 +229,18 @@ body.desktop-app {
   body.desktop-app #content .game-card:has(.box-drawer.open) { grid-column: 1 / -1; }
   body.desktop-app .main { max-width: 1860px; }
 }
+
+/* Live tracker: cap stage width so it fits the viewport height
+   instead of scaling with the full-width drawer */
+@media (min-width: 900px) {
+  body.desktop-app .box-body .field-card,
+  body.desktop-app .box-body .last-play-box,
+  body.desktop-app .box-body .wp-wrap,
+  body.desktop-app .box-body .mlb-gamecast-grid {
+    max-width: 780px;
+    margin-inline: auto;
+  }
+  body.desktop-app .box-body .field-svg-wrap svg {
+    max-height: 46vh;
+  }
+}
