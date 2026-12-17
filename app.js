@@ -79,7 +79,8 @@ const PLAYOFF_LEAGUES = new Set([
   "basketball/nba",
   "hockey/nhl",
   "baseball/mlb",
-  "soccer/uefa.champions"
+  "soccer/uefa.champions",
+  "cricket/8048"
 ]);
 
 const LEAGUES = [
@@ -2634,8 +2635,7 @@ function renderByePills(teams) {
   `;
 }
 
-async function renderPlayoffBracket(leaguePath, forceFresh = false) {
-  contentEl.innerHTML = `<div class="empty">Building current playoff bracket...</div>`;
+async function buildPlayoffBracketHtml(leaguePath, forceFresh = false) {
 
   if (leaguePath === "football/college-football") {
     try {
@@ -2651,7 +2651,7 @@ async function renderPlayoffBracket(leaguePath, forceFresh = false) {
         || polls[0];
       const ranks = (poll?.ranks || []).slice().sort((a, b) => (a.current || 99) - (b.current || 99)).slice(0, 12);
       if (ranks.length < 12) {
-        contentEl.innerHTML = `<div class="empty">CFP rankings are not posted yet.</div>`;
+        return "";
         return;
       }
       const teams = ranks.map((r, i) => {
@@ -2660,7 +2660,7 @@ async function renderPlayoffBracket(leaguePath, forceFresh = false) {
         const isFav = isFavorited(leaguePath, t.id, [name, t.name, t.abbreviation]);
         return { seed: r.current || (i + 1), name, logo: t.logo || "", record: r.recordSummary || "", isFav };
       });
-      contentEl.innerHTML = `
+      return `
         <div class="bracket-card">
           <div class="bracket-header">
             <div class="bracket-title">12-Team College Football Playoff</div>
@@ -2678,7 +2678,7 @@ async function renderPlayoffBracket(leaguePath, forceFresh = false) {
         </div>
       `;
     } catch {
-      contentEl.innerHTML = `<div class="empty">Could not load CFB playoff rankings right now.</div>`;
+      return "";
     }
     return;
   }
@@ -2687,7 +2687,7 @@ async function renderPlayoffBracket(leaguePath, forceFresh = false) {
     await fetchStandingsGroups(leaguePath, forceFresh);
     const raw = standingsRawCache.get(leaguePath);
     if (!raw) {
-      contentEl.innerHTML = `<div class="empty">Playoff seeding is not available right now.</div>`;
+      return "";
       return;
     }
 
@@ -2695,12 +2695,12 @@ async function renderPlayoffBracket(leaguePath, forceFresh = false) {
       const allEntries = sortStandingsEntries1ToN(collectNodeEntries(raw));
       const teams = allEntries.map((e, i) => toBracketTeam(e, leaguePath, i + 1)).sort((a, b) => a.seed - b.seed);
       if (teams.length < 24) {
-        contentEl.innerHTML = `<div class="empty">UCL knockout seeding is not available yet.</div>`;
+        return "";
         return;
       }
       const matchups = [];
       for (let i = 0; i < 8; i++) matchups.push(renderBracketMatchup(teams[8 + i], teams[23 - i]));
-      contentEl.innerHTML = `
+      return `
         <div class="bracket-card">
           <div class="bracket-header">
             <div class="bracket-title">Champions League Knockout Picture</div>
@@ -2712,7 +2712,63 @@ async function renderPlayoffBracket(leaguePath, forceFresh = false) {
           <div class="bracket-grid">${matchups.join("")}</div>
         </div>
       `;
-      return;
+    }
+
+    if (leaguePath === "hockey/nhl") {
+      // Real NHL format: top 3 per division + 2 wild cards per
+      // conference; division winners draw the wild cards.
+      const res = await fetch("https://site.api.espn.com/apis/v2/sports/hockey/nhl/standings?level=3");
+      const divData = await res.json();
+      const pts = e => Number(findStatObj(e.stats || [], ["points"])?.value ?? findStatObj(e.stats || [], ["points"])?.displayValue ?? 0);
+      const cards = (divData.children || []).map(conf => {
+        const divs = (conf.children || []).map(div => ({
+          name: div.name || "",
+          entries: [...(div.standings?.entries || [])].sort((a, b) => pts(b) - pts(a)),
+        })).filter(d => d.entries.length >= 3);
+        if (divs.length !== 2) return "";
+        const qualified = new Set();
+        divs.forEach(d => d.entries.slice(0, 3).forEach(e => qualified.add(e.team?.id)));
+        const wild = divs.flatMap(d => d.entries.slice(3))
+          .filter(e => !qualified.has(e.team?.id))
+          .sort((a, b) => pts(b) - pts(a)).slice(0, 2);
+        if (wild.length < 2) return "";
+        const tag = (e, label) => ({ ...toBracketTeam(e, leaguePath, 0), seed: label });
+        const winners = divs.map(d => ({ div: d, entry: d.entries[0] })).sort((a, b) => pts(b.entry) - pts(a.entry));
+        const divLabel = d => (d.name || "").replace(" Division", "");
+        const matchups = [
+          renderBracketMatchup(tag(winners[0].entry, `${divLabel(winners[0].div)} 1`), tag(wild[1], "WC2")),
+          renderBracketMatchup(tag(winners[0].div.entries[1], `${divLabel(winners[0].div)} 2`), tag(winners[0].div.entries[2], `${divLabel(winners[0].div)} 3`)),
+          renderBracketMatchup(tag(winners[1].entry, `${divLabel(winners[1].div)} 1`), tag(wild[0], "WC1")),
+          renderBracketMatchup(tag(winners[1].div.entries[1], `${divLabel(winners[1].div)} 2`), tag(winners[1].div.entries[2], `${divLabel(winners[1].div)} 3`)),
+        ];
+        return `
+          <div class="bracket-card">
+            <div class="bracket-header">
+              <div class="bracket-title">${escapeHtml(conf.name || "Conference")}</div>
+              <div class="bracket-sub">If the season ended today</div>
+            </div>
+            <div class="bracket-section-label">First Round</div>
+            <div class="bracket-grid">${matchups.join("")}</div>
+          </div>`;
+      }).filter(Boolean);
+      return cards.join("");
+    }
+
+    if (leaguePath === "cricket/8048") {
+      const entries = sortStandingsEntries1ToN(collectNodeEntries(raw));
+      const teams = entries.map((e, i) => toBracketTeam(e, leaguePath, i + 1)).sort((a, b) => a.seed - b.seed);
+      if (teams.length < 4) return "";
+      return `
+        <div class="bracket-card">
+          <div class="bracket-header">
+            <div class="bracket-title">IPL Playoffs</div>
+            <div class="bracket-sub">If the season ended today</div>
+          </div>
+          <div class="bracket-section-label">Qualifier 1</div>
+          <div class="bracket-grid">${renderBracketMatchup(teams[0], teams[1])}</div>
+          <div class="bracket-section-label">Eliminator</div>
+          <div class="bracket-grid">${renderBracketMatchup(teams[2], teams[3])}</div>
+        </div>`;
     }
 
     const confNodes = raw.children || [];
@@ -2786,19 +2842,24 @@ async function renderPlayoffBracket(leaguePath, forceFresh = false) {
         <div class="bracket-card">
           <div class="bracket-header">
             <div class="bracket-title">${escapeHtml(conf.name || conf.shortName || "Conference")}</div>
-            <div class="bracket-sub">Live Bracket</div>
+            <div class="bracket-sub">If the season ended today</div>
           </div>
           ${bodyHtml}
         </div>
       `;
     }).filter(Boolean);
 
-    contentEl.innerHTML = cardsHtml.length
-      ? cardsHtml.join("")
-      : `<div class="empty">Playoff bracket data is not available for this league yet.</div>`;
+    return cardsHtml.length ? cardsHtml.join("") : "";
   } catch {
-    contentEl.innerHTML = `<div class="empty">Could not load playoff bracket right now.</div>`;
+    return "";
   }
+}
+
+async function renderPlayoffBracket(leaguePath, forceFresh = false) {
+  contentEl.innerHTML = `<div class="empty">Building current playoff bracket...</div>`;
+  const html = await buildPlayoffBracketHtml(leaguePath, forceFresh);
+  if (currentLeague !== leaguePath || currentView !== "standings") return;
+  contentEl.innerHTML = html || `<div class="empty">Playoff bracket data is not available for this league yet.</div>`;
 }
 
 function renderLeagueStandings(groups, leaguePath) {
@@ -2849,7 +2910,15 @@ async function loadStandings(silent = false) {
       contentEl.innerHTML = cards.length ? cards.join("") : `<div class="empty">Standings are not available right now.</div>`;
       return;
     }
+    const leagueAtLoad = currentLeague;
     renderLeagueStandings(await fetchStandingsGroups(currentLeague, silent), currentLeague);
+    if (PLAYOFF_LEAGUES.has(leagueAtLoad)) {
+      const bracketHtml = await buildPlayoffBracketHtml(leagueAtLoad, silent);
+      if (bracketHtml && currentLeague === leagueAtLoad && currentView === "standings" && standingsMode === "tables") {
+        contentEl.insertAdjacentHTML("beforeend",
+          `<div class="bracket-section-label" style="margin:18px 2px 8px;">Playoff Picture</div>${bracketHtml}`);
+      }
+    }
   }
   catch { if (!silent) contentEl.innerHTML = `<div class="empty">Could not load standings right now. Try refreshing.</div>`; }
 }
