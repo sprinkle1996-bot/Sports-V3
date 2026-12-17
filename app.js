@@ -862,10 +862,39 @@ let lastCombinedStandings = [];
 let suppressLeagueClick = false;
 let activeTeamPage = null;
 
+/* ---------- BACK SWIPE / BACK BUTTON (HISTORY LAYERS) ---------- */
+/* Opening a layer (team page, player sheet, news reader) pushes a
+   history entry, so the iOS edge-swipe / Android back button closes
+   the topmost layer like a native app instead of leaving the app.
+   Manual closes (X, back arrow, backdrop, Esc) route through
+   history.back() so the stack stays in sync. */
+const navLayers = [];
+const navRawClosers = {};
+function navOpenLayer(name) {
+  if (navLayers[navLayers.length - 1] === name) return;
+  navLayers.push(name);
+  try { history.pushState({ sportsLayer: name, depth: navLayers.length }, ""); } catch {}
+}
+function navRequestClose(name) {
+  const idx = navLayers.lastIndexOf(name);
+  if (idx === -1) { navRawClosers[name]?.(); return; }
+  if (idx === navLayers.length - 1) {
+    history.back(); // popstate handler performs the close
+  } else {
+    navLayers.splice(idx, 1);
+    navRawClosers[name]?.();
+  }
+}
+window.addEventListener("popstate", () => {
+  const name = navLayers.pop();
+  if (name) navRawClosers[name]?.();
+});
+
 /* ---------- IN-APP NEWS ARTICLE READER (VERIFIED NATIVE ARTICLES ONLY) ---------- */
-window.__closeNewsModal = function() {
+navRawClosers.news = function() {
   newsModalBackdropEl.classList.remove("open");
 };
+window.__closeNewsModal = function() { navRequestClose("news"); };
 
 function extractReadableParagraphs(htmlText) {
   const doc = new DOMParser().parseFromString(htmlText, "text/html");
@@ -918,6 +947,7 @@ async function openArticleInApp(article, fallbackMeta = "") {
   };
 
   newsModalBackdropEl.classList.add("open");
+  navOpenLayer("news");
   nmBodyEl.scrollTop = 0;
 
   if (preloadedLen >= 450) {
@@ -1007,6 +1037,7 @@ async function openEspnArticleInApp(articleObj = {}, metaLabel = "") {
   };
 
   newsModalBackdropEl.classList.add("open");
+  navOpenLayer("news");
   nmBodyEl.scrollTop = 0;
 
   if (articleObj?.story && stripHtml(articleObj.story).length >= 450) {
@@ -1347,6 +1378,7 @@ window.__openGolferRoundModal = async function(lookupKey) {
   setPlayerAvatar({ headshot, leaguePath: entry.tourPath, athleteId: entry.athleteId, name });
 
   playerModalBackdropEl.classList.add("open");
+  navOpenLayer("player");
 
   let rounds = golferRoundCache.get(lookupKey) || normalizeGolfRounds(c);
   const hasHoles = rounds.some(r => r.holes.length > 0);
@@ -1372,9 +1404,10 @@ window.__openGolferRoundModal = async function(lookupKey) {
 };
 
 /* ---------- IN-APP PLAYER SEASON STATS MODAL ---------- */
-window.__closePlayerModal = function() {
+navRawClosers.player = function() {
   playerModalBackdropEl.classList.remove("open");
 };
+window.__closePlayerModal = function() { navRequestClose("player"); };
 
 function renderPlayerSeasonStatsHtml(overviewData, statsData) {
   const blocks = [];
@@ -1455,6 +1488,7 @@ window.__openPlayerModal = async function(btn) {
   setPlayerAvatar({ headshot, leaguePath, athleteId, name });
 
   playerModalBackdropEl.classList.add("open");
+  navOpenLayer("player");
 
   const cacheKey = `${leaguePath}:${athleteId}`;
   if (playerStatsCache.has(cacheKey)) {
@@ -5310,10 +5344,11 @@ function updateTeamFollowBtn() {
   tpFollowBtnEl.classList.toggle("following", fav);
 }
 
-window.__closeTeamPage = function() {
+navRawClosers.team = function() {
   teamPageEl.classList.remove("open");
   activeTeamPage = null;
 };
+window.__closeTeamPage = function() { navRequestClose("team"); };
 
 window.__toggleTeamPageFollow = function() {
   if (!activeTeamPage) return;
@@ -5348,6 +5383,7 @@ window.__openTeamPage = async function(btn) {
   updateTeamFollowBtn();
   document.querySelectorAll("#tp-tabs button").forEach(b => b.classList.toggle("active", b.dataset.tpTab === "scores"));
   teamPageEl.classList.add("open");
+  navOpenLayer("team");
   teamPageEl.scrollTop = 0;
 
   const metaKey = `${leaguePath}:${teamId}`;
