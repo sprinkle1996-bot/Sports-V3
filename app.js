@@ -211,6 +211,17 @@ const LEAGUES = [
     ]
   },
   {
+    path: "baseball/college-baseball", label: "CBase", type: "team",
+    subreddit: "collegebaseball", queryParams: "limit=400", allLabel: "All D1",
+    ytChannels: [
+      { name: "ESPN", id: "UCiWLfSweyRNmLpgEHekhoAg" }
+    ],
+    rss: [
+      { source: "D1Baseball", url: "https://d1baseball.com/feed/" },
+      { source: "Baseball America", url: "https://www.baseballamerica.com/feed/" }
+    ]
+  },
+  {
     path: "cricket/8048", label: "IPL", type: "team",
     subreddit: "IPL",
     ytChannels: [
@@ -2146,6 +2157,11 @@ const PREFERRED_STATS = {
     { keys: ["winPercent"], label: "PCT" }, { keys: ["gamesBehind"], label: "GB" },
     { keys: ["streak"], label: "STRK" }
   ],
+  "baseball/college-baseball": [
+    { keys: ["overall"], label: "OVR" }, { keys: ["wins"], label: "W" },
+    { keys: ["losses"], label: "L" }, { keys: ["winPercent"], label: "PCT" },
+    { keys: ["streak"], label: "STRK" }
+  ],
   "football/college-football": [
     { keys: ["vs. Conf.", "conferenceRecord"], label: "CONF" },
     { keys: ["overall"], label: "OVR" }, { keys: ["winPercent"], label: "PCT" }
@@ -2996,7 +3012,7 @@ function renderFieldHtml(data) {
 function getTrackerLabel(leaguePath) {
   if (leaguePath === "football/nfl" || leaguePath === "football/college-football") return "Field";
   if (leaguePath === "basketball/nba" || leaguePath === "basketball/mens-college-basketball") return "Court";
-  if (leaguePath === "baseball/mlb") return "Diamond";
+  if (leaguePath.startsWith("baseball/")) return "Diamond";
   if (leaguePath === "hockey/nhl") return "Rink";
   if (leaguePath.startsWith("soccer/")) return "Pitch";
   if (leaguePath.startsWith("cricket/")) return "Overs";
@@ -3882,7 +3898,7 @@ function renderCricketTrackerHtml(data) {
 function renderSportTrackerHtml(data, leaguePath) {
   if (leaguePath === "football/nfl" || leaguePath === "football/college-football") return renderFieldHtml(data);
   if (leaguePath === "basketball/nba" || leaguePath === "basketball/mens-college-basketball") return renderCourtHtml(data);
-  if (leaguePath === "baseball/mlb") return renderDiamondHtml(data);
+  if (leaguePath.startsWith("baseball/")) return renderDiamondHtml(data);
   if (leaguePath === "hockey/nhl") return renderRinkHtml(data);
   if (leaguePath.startsWith("soccer/")) return renderSoccerPitchHtml(data);
   if (leaguePath.startsWith("cricket/")) return renderCricketTrackerHtml(data);
@@ -3894,7 +3910,7 @@ function renderPlaysHtml(data, leaguePath, activeMode = "drives") {
   const isFootball = leaguePath === "football/nfl" || leaguePath === "football/college-football";
   const isHockey = leaguePath === "hockey/nhl";
   const isSoccer = leaguePath.startsWith("soccer/");
-  const isBaseball = leaguePath === "baseball/mlb";
+  const isBaseball = leaguePath.startsWith("baseball/");
   const isCricket = leaguePath.startsWith("cricket/");
   const isBasketball = leaguePath === "basketball/nba" || leaguePath === "basketball/mens-college-basketball";
 
@@ -4272,7 +4288,8 @@ async function hydrateYouTubeSlot(drawerEl, data, leaguePath) {
     "soccer/eng.1": "Premier League",
     "soccer/uefa.champions": "Champions League",
     "football/college-football": "college football",
-    "basketball/mens-college-basketball": "college basketball"
+    "basketball/mens-college-basketball": "college basketball",
+    "baseball/college-baseball": "college baseball"
   };
   const leagueLabel = ytLeagueHints[leaguePath] || leagueMap[leaguePath]?.label || "";
   const keywords = [
@@ -5663,6 +5680,7 @@ function buildTeamSearchFeed(favName, league) {
     "hockey/nhl": "NHL",
     "basketball/nba": "NBA",
     "baseball/mlb": "MLB",
+    "baseball/college-baseball": "college baseball",
     "cricket/8048": "IPL cricket"
   }[league.path] || league.label;
 
@@ -5905,6 +5923,8 @@ function mapEspnSearchItemToTeam(item) {
       "mens-college-basketball": "basketball/mens-college-basketball",
       "nhl": "hockey/nhl",
       "mlb": "baseball/mlb",
+      "college-baseball": "baseball/college-baseball",
+      "ncaabaseball": "baseball/college-baseball",
       "eng.1": "soccer/eng.1",
       "eng.2": "soccer/eng.1",
       "premier-league": "soccer/eng.1",

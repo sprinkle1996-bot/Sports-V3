@@ -44,8 +44,8 @@ add it to the Home Screen to run it side by side with V2.
 
 ## What's carried over from V2 (everything)
 
-All 11 leagues (CFB, CBB, NFL, EPL, UCL, F1, Golf PGA + DP World,
-NHL, NBA, MLB, IPL) plus My Teams and Live; scores / standings / news
+All 12 leagues (CFB, CBB, NFL, EPL, UCL, F1, Golf PGA + DP World,
+NHL, NBA, MLB, College Baseball, IPL) plus My Teams and Live; scores / standings / news
 with date navigation and All / Live / Final filters; pinned favorites
 and the reorderable league rail (same `localStorage` keys as V2, so
 pins carry over if both are ever served from the same origin); full-screen team pages (scores,
