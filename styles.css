@@ -3699,3 +3699,22 @@ button { transition: transform 0.22s var(--spring), background-color 0.2s ease, 
 @media (max-width: 380px) {
   .box-subtabs button { font-size: 12px; padding: 7px 1px; }
 }
+
+/* Team-page tabs: all six fit the closed Duo width — compact
+   padding/type on narrow screens, shrink as a backstop instead
+   of scrolling Depth Chart off the edge */
+@media (max-width: 560px) {
+  .team-tabs { overflow-x: visible; padding: 8px 10px; gap: 4px; }
+  .team-tabs button {
+    flex: 1 1 auto;
+    min-width: 0;
+    padding: 7px 6px;
+    font-size: 13px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+  }
+}
+@media (max-width: 380px) {
+  .team-tabs { padding: 8px 8px; gap: 3px; }
+  .team-tabs button { padding: 7px 3px; font-size: 12px; }
+}
