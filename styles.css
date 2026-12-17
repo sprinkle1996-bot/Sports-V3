@@ -3655,3 +3655,20 @@ button { transition: transform 0.22s var(--spring), background-color 0.2s ease, 
 .play-item-body { flex: 1; min-width: 0; }
 .drive-sum-left { display: flex; align-items: center; gap: 8px; min-width: 0; }
 .drive-sum-left .play-team-logo { width: 24px; height: 24px; margin-top: 0; }
+
+/* Featured full-game highlight */
+.video-card-featured {
+  border: 1px solid rgba(255,214,10,0.45);
+  box-shadow: 0 8px 28px rgba(255,214,10,0.10);
+}
+.video-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 999px;
+  background: linear-gradient(180deg, #ffe45e, #ffd60a);
+  color: #1c1c00;
+  font-size: 0.66rem;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  vertical-align: 1px;
+}

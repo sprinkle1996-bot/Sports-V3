@@ -4229,10 +4229,16 @@ function extractAllGameVideos(data) {
     const key = v.id ? String(v.id) : streamUrl;
     if (seen.has(key)) return;
     seen.add(key);
+    const title = v.headline || v.title || v.description || fallbackTitle || "Highlight";
+    const coverage = v.tracking?.coverageType || "";
     clips.push({
-      title: v.headline || v.title || v.description || fallbackTitle || "Highlight",
+      title,
       thumbnail: v.thumbnail || "",
-      streamUrl
+      streamUrl,
+      duration: Number(v.duration) || 0,
+      coverage,
+      isFullHighlight: /final game highlight/i.test(coverage)
+        || /\b(full game|extended|game) highlights?\b/i.test(title)
     });
   };
 
@@ -4254,6 +4260,13 @@ function extractAllGameVideos(data) {
     });
   });
 
+  // Once a game is final, the full-game highlight leads the feed;
+  // key-play clips keep their original order behind it.
+  const state = data.header?.competitions?.[0]?.status?.type?.state;
+  if (state === "post") {
+    const rank = c => c.isFullHighlight ? 0 : (/^highlight$/i.test(c.coverage) ? 1 : 2);
+    clips.sort((a, b) => rank(a) - rank(b));
+  }
   return clips;
 }
 
@@ -4319,28 +4332,53 @@ function renderHighlightsHtml(data, leaguePath) {
   const ytUrl = `https://www.youtube.com/results?search_query=${encodeURIComponent(awayName + " vs " + homeName + " highlights")}`;
 
   const clips = extractAllGameVideos(data);
-  const directClipsHtml = clips.map(c => `
-    <div class="video-card">
+  const isFinal = headerComp?.status?.type?.state === "post";
+  const fullHighlight = isFinal ? clips.find(c => c.isFullHighlight) : null;
+  const restClips = fullHighlight ? clips.filter(c => c !== fullHighlight) : clips;
+  const fmtDur = sec => sec ? ` · ${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, "0")}` : "";
+  const clipCard = (c, badge = "") => `
+    <div class="video-card${badge ? " video-card-featured" : ""}">
       <video controls playsinline webkit-playsinline preload="none" poster="${escapeHtml(c.thumbnail)}" src="${escapeHtml(c.streamUrl)}"></video>
-      <div class="video-title">${escapeHtml(c.title)}</div>
+      <div class="video-title">${badge ? `<span class="video-badge">${escapeHtml(badge)}${fmtDur(c.duration)}</span> ` : ""}${escapeHtml(c.title)}</div>
     </div>
-  `).join("");
+  `;
+  const fullHighlightHtml = fullHighlight
+    ? `<div class="x-section-title">★ Full Game Highlights</div>${clipCard(fullHighlight, "FULL GAME")}`
+    : "";
+  const directClipsHtml = restClips.map(c => clipCard(c)).join("");
+  // Final game with no ESPN full highlight: broadcaster/league feed
+  // (where the full highlight usually lives) leads instead.
+  const broadcasterFirst = isFinal && !fullHighlight;
 
-  return `
-    <div class="x-section-title">1. Team X Feeds (In-App)</div>
+  const sections = [];
+  if (fullHighlightHtml) sections.push(fullHighlightHtml);
+  const xSection = num => `
+    <div class="x-section-title">${num}. Team X Feeds (In-App)</div>
     <div class="x-btn-grid">
       <button type="button" class="x-action-btn x-primary" onclick="event.stopPropagation(); window.__loadXTimeline(this, '${escapeHtml(awayHandle)}')">𝕏 @${escapeHtml(awayHandle)}</button>
       <button type="button" class="x-action-btn x-primary" onclick="event.stopPropagation(); window.__loadXTimeline(this, '${escapeHtml(homeHandle)}')">𝕏 @${escapeHtml(homeHandle)}</button>
       <a class="x-action-btn" href="${awayXUrl}" target="_blank" rel="noopener noreferrer">𝕏 ${escapeHtml(awayName)} Videos</a>
       <a class="x-action-btn" href="${homeXUrl}" target="_blank" rel="noopener noreferrer">𝕏 ${escapeHtml(homeName)} Videos</a>
     </div>
-    <div class="x-embed-slot"></div>
+    <div class="x-embed-slot"></div>`;
+  const espnSection = num => directClipsHtml
+    ? `<div class="x-section-title">${num}. ESPN ${fullHighlight ? "Key-Play " : "Direct In-App "}Clips (${restClips.length})</div>${directClipsHtml}`
+    : "";
+  const broadcasterSection = num => `
+    <div class="x-section-title">${num}. Broadcaster & League Highlights (In-App)</div>
+    <div class="yt-auto-slot"><div class="yt-status-note">Searching embeddable highlights...</div></div>`;
 
-    ${directClipsHtml ? `<div class="x-section-title">2. ESPN Direct In-App Clips (${clips.length})</div>${directClipsHtml}` : ""}
+  const order = broadcasterFirst
+    ? [broadcasterSection, xSection, espnSection]
+    : [xSection, espnSection, broadcasterSection];
+  let num = sections.length;
+  order.forEach(fn => {
+    const html = fn(num + 1);
+    if (html) { sections.push(html); num += 1; }
+  });
 
-    <div class="x-section-title">${directClipsHtml ? "3." : "2."} Broadcaster & League Highlights (In-App)</div>
-    <div class="yt-auto-slot"><div class="yt-status-note">Searching embeddable highlights...</div></div>
-
+  return `
+    ${sections.join("")}
     <div class="x-section-title">More Highlights</div>
     <div class="x-btn-grid">
       <a class="x-action-btn yt-btn" href="${ytUrl}" target="_blank" rel="noopener noreferrer">▶ Search YouTube: ${escapeHtml(awayName)} vs ${escapeHtml(homeName)}</a>
