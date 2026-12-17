@@ -6481,6 +6481,17 @@ document.getElementById("date-tabs").addEventListener("click", (e) => {
   loadCurrentView(false);
 });
 
+/* Desktop browsers only open the calendar from the input's icon, which
+   is invisible here (opacity overlay) — explicitly show the picker. */
+document.querySelector(".custom-date-wrap")?.addEventListener("click", () => {
+  try {
+    if (typeof customDateInputEl.showPicker === "function") customDateInputEl.showPicker();
+    else customDateInputEl.focus();
+  } catch {
+    try { customDateInputEl.focus(); } catch {}
+  }
+});
+
 customDateInputEl.addEventListener("change", (e) => {
   if (!e.target.value) return;
   dateMode = "custom";

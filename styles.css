@@ -3677,3 +3677,9 @@ button { transition: transform 0.22s var(--spring), background-color 0.2s ease, 
 .odds-strip-live .odds-label { color: var(--live); font-weight: 800; }
 .odds-strip-empty { display: none; }
 .box-drawer .odds-strip { margin: 10px 0 4px; }
+
+/* Custom date: whole pill is the click target (showPicker on desktop) */
+.custom-date-wrap { cursor: pointer; }
+@media (hover: hover) and (pointer: fine) {
+  .custom-date-input { pointer-events: none; }
+}
