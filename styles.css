@@ -3672,3 +3672,8 @@ button { transition: transform 0.22s var(--spring), background-color 0.2s ease, 
   letter-spacing: 0.04em;
   vertical-align: 1px;
 }
+
+/* Live odds */
+.odds-strip-live .odds-label { color: var(--live); font-weight: 800; }
+.odds-strip-empty { display: none; }
+.box-drawer .odds-strip { margin: 10px 0 4px; }

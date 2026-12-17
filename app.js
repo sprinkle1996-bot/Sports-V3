@@ -613,35 +613,90 @@ function formatMoneyline(val) {
   return num > 0 ? `+${num}` : `${num}`;
 }
 
-function renderOddsStrip(comp, state, away, home) {
-  if (state === "post") return "";
-  const odds = comp?.odds?.[0];
-  if (!odds) return "";
-
+function formatOddsParts(odds, awayAbbr = "Away", homeAbbr = "Home") {
+  if (!odds) return [];
   const parts = [];
   if (odds.details && odds.details !== "EVEN") parts.push(odds.details);
   else if (odds.details === "EVEN") parts.push("PK");
-
   if (odds.overUnder !== undefined && odds.overUnder !== null) {
     parts.push(`O/U ${odds.overUnder}`);
   }
-
   const awayML = formatMoneyline(odds.awayTeamOdds?.moneyLine);
   const homeML = formatMoneyline(odds.homeTeamOdds?.moneyLine);
+  const drawML = formatMoneyline(odds.drawTeamOdds?.moneyLine);
   if (awayML && homeML) {
-    const awayAbbr = away?.team?.abbreviation || "Away";
-    const homeAbbr = home?.team?.abbreviation || "Home";
-    parts.push(`ML ${awayAbbr} ${awayML} / ${homeAbbr} ${homeML}`);
+    parts.push(`ML ${awayAbbr} ${awayML}${drawML ? ` / Draw ${drawML}` : ""} / ${homeAbbr} ${homeML}`);
   }
+  return parts;
+}
 
-  if (parts.length === 0) return "";
+function oddsStripHtml(parts, live = false) {
+  if (!parts.length) return "";
   return `
-    <div class="odds-strip">
-      <span class="odds-label">Odds</span>
+    <div class="odds-strip${live ? " odds-strip-live" : ""}">
+      <span class="odds-label">${live ? "● Live Odds" : "Odds"}</span>
       <span>${parts.map(escapeHtml).join(' <span class="odds-sep">·</span> ')}</span>
     </div>
   `;
 }
+
+function renderOddsStrip(comp, state, away, home, leaguePath = "", eventId = "") {
+  if (state === "post") return "";
+  const awayAbbr = away?.team?.abbreviation || "Away";
+  const homeAbbr = home?.team?.abbreviation || "Home";
+  const parts = formatOddsParts(comp?.odds?.[0], awayAbbr, homeAbbr);
+  if (parts.length) return oddsStripHtml(parts, state === "in");
+  // Scoreboard odds go null once a game starts; live lines come from
+  // ESPN's core odds endpoint, hydrated into this placeholder.
+  if (state === "in" && leaguePath && eventId) {
+    return `
+    <div class="odds-strip odds-strip-live" data-live-odds="${escapeHtml(leaguePath)}:${escapeHtml(eventId)}" data-away-abbr="${escapeHtml(awayAbbr)}" data-home-abbr="${escapeHtml(homeAbbr)}">
+      <span class="odds-label">● Live Odds</span>
+      <span class="live-odds-value">…</span>
+    </div>
+  `;
+  }
+  return "";
+}
+
+/* Live odds hydration: core odds endpoint per live game, cached 25s,
+   refreshed by interval so lines move with the game. Neutral label
+   only — no sportsbook branding or links (ad-free). */
+const liveOddsCache = new Map();
+async function fetchLiveOdds(leaguePath, eventId) {
+  const key = `${leaguePath}:${eventId}`;
+  const cached = liveOddsCache.get(key);
+  if (cached && Date.now() - cached.at < 25000) return cached.odds;
+  const [sport, league] = leaguePath.split("/");
+  try {
+    const res = await fetch(`https://sports.core.api.espn.com/v2/sports/${sport}/leagues/${league}/events/${eventId}/competitions/${eventId}/odds`);
+    if (!res.ok) throw new Error("odds fetch failed");
+    const data = await res.json();
+    const odds = (data.items || [])[0] || null;
+    liveOddsCache.set(key, { at: Date.now(), odds });
+    return odds;
+  } catch {
+    liveOddsCache.set(key, { at: Date.now(), odds: cached?.odds || null });
+    return cached?.odds || null;
+  }
+}
+async function hydrateLiveOdds(root = document) {
+  const slots = root.querySelectorAll("[data-live-odds]");
+  await Promise.allSettled([...slots].map(async slot => {
+    const [leaguePath, eventId] = slot.dataset.liveOdds.split(/:(?=[^:]+$)/);
+    const odds = await fetchLiveOdds(leaguePath, eventId);
+    const parts = formatOddsParts(odds, slot.dataset.awayAbbr, slot.dataset.homeAbbr);
+    const valueEl = slot.querySelector(".live-odds-value");
+    if (!valueEl) return;
+    if (parts.length) {
+      valueEl.innerHTML = parts.map(escapeHtml).join(' <span class="odds-sep">·</span> ');
+      slot.classList.remove("odds-strip-empty");
+    } else {
+      slot.classList.add("odds-strip-empty");
+    }
+  }));
+}
+setInterval(() => hydrateLiveOdds(), 15000);
 
 /* ---------- X (TWITTER) WIDGET LOADER ---------- */
 let xWidgetLoaded = false;
@@ -4488,7 +4543,17 @@ function renderBoxScoreHtml(data, leaguePath, activeSubtab = "tracker", activePl
     body = renderPlaysHtml(data, leaguePath, activePlaysMode);
   }
 
+  const drawerState = data.header?.competitions?.[0]?.status?.type?.state;
+  const drawerOddsHtml = drawerState === "in"
+    ? oddsStripHtml(formatOddsParts(
+        (data.pickcenter || [])[0],
+        awayTeam?.team?.abbreviation || "Away",
+        homeTeam?.team?.abbreviation || "Home"
+      ), true)
+    : "";
+
   return `
+    ${drawerOddsHtml}
     <div class="box-subtabs">
       <button type="button" onclick="event.stopPropagation(); window.__switchBoxTab(this, 'tracker')" class="${tab === "tracker" ? "active" : ""}">${escapeHtml(trackerLabel)}</button>
       <button type="button" onclick="event.stopPropagation(); window.__switchBoxTab(this, 'plays')" class="${tab === "plays" ? "active" : ""}">Plays</button>
@@ -4616,7 +4681,7 @@ function renderTeamCard(event, leaguePath, showLeaguePill = false, showEventDate
       ]
     }
   );
-  const oddsHtml = renderOddsStrip(comp, state, away, home);
+  const oddsHtml = renderOddsStrip(comp, state, away, home, leaguePath, event.id);
 
   const cacheKey = `${leaguePath}:${event.id}`;
   const openState = openDrawers.get(cacheKey);
@@ -4895,7 +4960,7 @@ function renderCurrentScoreboard() {
     contentEl.innerHTML = filtered.length
       ? filtered.map(c => c.html).join("")
       : `<div class="empty">${getEmptyStatusMessage()}</div>`;
-    hydrateAllOpenSlots(); hydrateRedditPills();
+    hydrateAllOpenSlots(); hydrateRedditPills(); hydrateLiveOdds();
     return;
   }
 
@@ -4910,7 +4975,7 @@ function renderCurrentScoreboard() {
 
   filtered.sort((a, b) => Number(b.isPinned) - Number(a.isPinned) || getStatePriority(a.state) - getStatePriority(b.state) || a.idx - b.idx);
   contentEl.innerHTML = filtered.map(c => c.html).join("");
-  hydrateAllOpenSlots(); hydrateRedditPills();
+  hydrateAllOpenSlots(); hydrateRedditPills(); hydrateLiveOdds();
 }
 
 /* ---------- MY TEAMS & UNIVERSAL TEAM SCHEDULE FETCHER ---------- */
@@ -5079,7 +5144,7 @@ function renderCombinedScoreboard() {
   }
 
   contentEl.innerHTML = filtered.map(c => c.html).join("");
-  hydrateAllOpenSlots(); hydrateRedditPills();
+  hydrateAllOpenSlots(); hydrateRedditPills(); hydrateLiveOdds();
 }
 
 async function loadCombinedScores(silent = false) {
@@ -5222,7 +5287,7 @@ function renderAllLiveScoreboard() {
   }
 
   contentEl.innerHTML = sectionsHtml.join("");
-  hydrateAllOpenSlots(); hydrateRedditPills();
+  hydrateAllOpenSlots(); hydrateRedditPills(); hydrateLiveOdds();
 }
 
 async function loadAllLiveScores(silent = false) {
