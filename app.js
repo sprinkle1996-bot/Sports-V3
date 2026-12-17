@@ -945,6 +945,62 @@ window.addEventListener("popstate", () => {
   if (name) navRawClosers[name]?.();
 });
 
+/* Installed PWAs get no iOS edge-swipe gesture (that belongs to
+   Safari), so recognize it ourselves: a drag starting at the left
+   edge pulls the topmost layer with the finger; releasing past the
+   threshold (or with a flick) goes back, otherwise it snaps home.
+   Works for every layer — team page, player sheet, news reader. */
+const navLayerEls = {
+  team: () => document.getElementById("team-page"),
+  player: () => document.querySelector("#player-modal-backdrop .player-modal"),
+  news: () => document.querySelector("#news-modal-backdrop .player-modal"),
+};
+let edgeSwipe = null;
+document.addEventListener("touchstart", (e) => {
+  if (!navLayers.length || e.touches.length !== 1) { edgeSwipe = null; return; }
+  const t = e.touches[0];
+  if (t.clientX > 28) { edgeSwipe = null; return; }
+  const name = navLayers[navLayers.length - 1];
+  edgeSwipe = { name, el: navLayerEls[name]?.() || null,
+    startX: t.clientX, startY: t.clientY, dx: 0, t0: Date.now(), active: false };
+}, { passive: true });
+document.addEventListener("touchmove", (e) => {
+  if (!edgeSwipe || e.touches.length !== 1) return;
+  const t = e.touches[0];
+  const dx = t.clientX - edgeSwipe.startX;
+  const dy = t.clientY - edgeSwipe.startY;
+  if (!edgeSwipe.active) {
+    if (dx < 8) return;
+    if (Math.abs(dy) > dx) { edgeSwipe = null; return; } // vertical scroll wins
+    edgeSwipe.active = true;
+    if (edgeSwipe.el) {
+      edgeSwipe.el.style.transition = "none";
+      edgeSwipe.el.style.boxShadow = "-18px 0 42px rgba(0,0,0,0.45)";
+    }
+  }
+  edgeSwipe.dx = Math.max(0, dx);
+  if (e.cancelable) e.preventDefault();
+  if (edgeSwipe.el) edgeSwipe.el.style.transform = `translateX(${edgeSwipe.dx}px)`;
+}, { passive: false });
+function endEdgeSwipe() {
+  if (!edgeSwipe) return;
+  const { name, el, dx, t0, active } = edgeSwipe;
+  edgeSwipe = null;
+  if (!active) return;
+  const flick = dx > 36 && Date.now() - t0 < 260;
+  const close = dx > Math.min(110, window.innerWidth * 0.28) || flick;
+  if (el) {
+    el.style.transition = "transform 0.24s ease";
+    el.style.transform = close ? "translateX(105%)" : "translateX(0)";
+    setTimeout(() => {
+      el.style.transition = ""; el.style.transform = ""; el.style.boxShadow = "";
+    }, 260);
+  }
+  if (close) setTimeout(() => navRequestClose(name), el ? 180 : 0);
+}
+document.addEventListener("touchend", endEdgeSwipe, { passive: true });
+document.addEventListener("touchcancel", endEdgeSwipe, { passive: true });
+
 /* ---------- IN-APP NEWS ARTICLE READER (VERIFIED NATIVE ARTICLES ONLY) ---------- */
 navRawClosers.news = function() {
   newsModalBackdropEl.classList.remove("open");
