@@ -3683,3 +3683,19 @@ button { transition: transform 0.22s var(--spring), background-color 0.2s ease, 
 @media (hover: hover) and (pointer: fine) {
   .custom-date-input { pointer-events: none; }
 }
+
+/* Drawer tabs: all six fit the card width (closed Duo) — share
+   space equally and shrink instead of scrolling off the edge */
+.box-subtabs { overflow-x: visible; gap: 4px; }
+.box-subtabs button {
+  flex: 1 1 0;
+  min-width: 0;
+  padding: 7px 2px;
+  font-size: 13px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+@media (max-width: 380px) {
+  .box-subtabs button { font-size: 12px; padding: 7px 1px; }
+}
