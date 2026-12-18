@@ -2646,7 +2646,14 @@ async function buildPlayoffBracketHtml(leaguePath, forceFresh = false) {
         cfbRankingsCache.set(leaguePath, data);
       }
       const polls = data.rankings || [];
-      const poll = polls.find(p => (p.name || "").toLowerCase().includes("playoff"))
+      // Prefer ESPN's actual CFP seedings poll once the field is set:
+      // the committee rankings' top 12 is not the field (the five
+      // highest-ranked conference champions are guaranteed in, so a
+      // lower-ranked champion takes the last seed). Before selection
+      // day there is no seedings poll, so fall back to the committee
+      // rankings as the projection.
+      const poll = polls.find(p => (p.name || "").toLowerCase().includes("seeding"))
+        || polls.find(p => (p.name || "").toLowerCase().includes("playoff"))
         || polls.find(p => (p.name || "").toLowerCase().includes("ap"))
         || polls[0];
       const ranks = (poll?.ranks || []).slice().sort((a, b) => (a.current || 99) - (b.current || 99)).slice(0, 12);
@@ -2690,6 +2697,12 @@ async function buildPlayoffBracketHtml(leaguePath, forceFresh = false) {
       return "";
       return;
     }
+    // Offseason: ESPN rolls standings to next season while still
+    // showing last season's records/seeds (e.g. MLB in December).
+    // A bracket built from that would be last year's field labeled
+    // "if the season ended today", so hide it until the season starts.
+    const seasonStart = Date.parse(raw.season?.startDate || "");
+    if (Number.isFinite(seasonStart) && seasonStart > Date.now()) return "";
 
     if (leaguePath === "soccer/uefa.champions") {
       const allEntries = sortStandingsEntries1ToN(collectNodeEntries(raw));
