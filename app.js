@@ -270,11 +270,42 @@ function getF1DriverTeam(compObj, driverName) {
 }
 
 /* ---------- SPORTSBOOK LINKS: REMOVED IN V3 (AD-FREE) ---------- */
-function renderDraftKingsPill() {
-  // Sports V3 is ad-free: no sportsbook promotion. The V2 implementation
-  // is in git history at the repository root if it is ever wanted back.
-  return "";
+const DK_LEAGUE_URLS = {
+  "football/college-football": "https://sportsbook.draftkings.com/leagues/football/ncaaf",
+  "basketball/mens-college-basketball": "https://sportsbook.draftkings.com/leagues/basketball/ncaab",
+  "football/nfl": "https://sportsbook.draftkings.com/leagues/football/nfl",
+  "soccer/eng.1": "https://sportsbook.draftkings.com/leagues/soccer/england---premier-league",
+  "soccer/uefa.champions": "https://sportsbook.draftkings.com/leagues/soccer/uefa-champions-league",
+  "racing/f1": "https://sportsbook.draftkings.com/leagues/motorsports/formula-1",
+  "golf/pga": "https://sportsbook.draftkings.com/leagues/golf/pga-tour",
+  "golf/eur": "https://sportsbook.draftkings.com/leagues/golf/dp-world-tour",
+  "hockey/nhl": "https://sportsbook.draftkings.com/leagues/hockey/nhl",
+  "basketball/nba": "https://sportsbook.draftkings.com/leagues/basketball/nba",
+  "baseball/mlb": "https://sportsbook.draftkings.com/leagues/baseball/mlb",
+  "cricket/8048": "https://sportsbook.draftkings.com/leagues/cricket/indian-premier-league"
+};
+
+function renderDraftKingsPill(comp, leaguePath, state) {
+  if (state === "post") return "";
+  const odds = comp?.odds?.[0];
+  let url = "";
+  const candidates = [
+    odds?.link?.href,
+    typeof odds?.link === "string" ? odds.link : "",
+    odds?.url,
+    odds?.provider?.url
+  ];
+  for (const c of candidates) {
+    if (c && typeof c === "string" && c.toLowerCase().includes("draftkings.com")) {
+      url = c;
+      break;
+    }
+  }
+  if (!url) url = DK_LEAGUE_URLS[leaguePath] || "";
+  if (!url) return "";
+  return `<a class="dk-pill" href="${escapeHtml(url)}" target="_blank" rel="noopener noreferrer">👑 DraftKings</a>`;
 }
+
 
 /* ---------- REDDIT GAME & POST-GAME THREAD LINKS ---------- */
 /* ---------- REDDIT GAME THREADS ----------
@@ -7060,33 +7091,7 @@ setInterval(runSurgicalLivePoll, LIVE_POLL_MS);
    pins carry over between versions on the same origin.
    ============================================================ */
 (function setupV3Chrome() {
-  /* Design switch: "Pro" (default) vs "Classic" V3 look. */
-(function initDesignToggle() {
-  const DESIGN_KEY = "sportsHubDesign_v1";
-  const apply = (mode) => {
-    document.documentElement.classList.toggle("design-pro", mode !== "classic");
-    const btn = document.getElementById("design-toggle-btn");
-    if (btn) {
-      btn.textContent = mode === "classic" ? "Classic" : "Pro";
-      btn.setAttribute("aria-label", `Design: ${mode === "classic" ? "Classic" : "Pro"}. Tap to switch.`);
-    }
-  };
-  let mode = "pro";
-  try { mode = localStorage.getItem(DESIGN_KEY) || "pro"; } catch {}
-  const actions = document.querySelector(".header-actions");
-  if (actions && !document.getElementById("design-toggle-btn")) {
-    actions.insertAdjacentHTML("afterbegin",
-      `<button type="button" id="design-toggle-btn" class="design-toggle-btn"></button>`);
-    const btn = document.getElementById("design-toggle-btn");
-    btn.addEventListener("click", () => {
-      mode = mode === "classic" ? "pro" : "classic";
-      try { localStorage.setItem(DESIGN_KEY, mode); } catch {}
-      apply(mode);
-    });
-  }
-  apply(mode);
-})();
-
+  /* Pro design is permanent (Dec 18); class set pre-paint in index. */
 const THEME_KEY = "sportsHubTheme_v3";
   const themeBtn = document.getElementById("theme-btn");
   const dateEl = document.getElementById("v3-date");

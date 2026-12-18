@@ -8,14 +8,12 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-title" content="Sports" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <meta name="description" content="Sports V3 — live scores, standings, brackets, team pages and news across 12 leagues. Ad-free, installable, no build step." />
+  <meta name="description" content="Sports V3 — live scores, standings, brackets, team pages and news across 12 leagues. Installable, no build step." />
   <title>Sports</title>
   <script>
     /* Apply the saved appearance before first paint (no flash). */
     try {
-      if (localStorage.getItem("sportsHubDesign_v1") !== "classic") {
-        document.documentElement.classList.add("design-pro");
-      }
+      document.documentElement.classList.add("design-pro");
       var savedTheme = localStorage.getItem("sportsHubTheme_v3");
       if (savedTheme === "light" || savedTheme === "dark") {
         document.documentElement.dataset.theme = savedTheme;
@@ -25,7 +23,7 @@
   <link id="favicon-link" rel="icon" type="image/svg+xml" href="icon.svg" />
   <link id="apple-icon-link" rel="apple-touch-icon" sizes="180x180" href="icon.svg" />
   <link rel="manifest" href="manifest.json" />
-  <link rel="stylesheet" href="styles.css?v=21" />
+  <link rel="stylesheet" href="styles.css?v=22" />
 </head>
 <body>
   <div class="app-shell">
@@ -215,7 +213,7 @@
     </div>
   </div>
 
-  <script src="app.js?v=21"></script>
+  <script src="app.js?v=22"></script>
   <script>
     if ("serviceWorker" in navigator) {
       window.addEventListener("load", () => {
