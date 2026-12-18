@@ -7060,7 +7060,34 @@ setInterval(runSurgicalLivePoll, LIVE_POLL_MS);
    pins carry over between versions on the same origin.
    ============================================================ */
 (function setupV3Chrome() {
-  const THEME_KEY = "sportsHubTheme_v3";
+  /* Design switch: "Pro" (default) vs "Classic" V3 look. */
+(function initDesignToggle() {
+  const DESIGN_KEY = "sportsHubDesign_v1";
+  const apply = (mode) => {
+    document.documentElement.classList.toggle("design-pro", mode !== "classic");
+    const btn = document.getElementById("design-toggle-btn");
+    if (btn) {
+      btn.textContent = mode === "classic" ? "Classic" : "Pro";
+      btn.setAttribute("aria-label", `Design: ${mode === "classic" ? "Classic" : "Pro"}. Tap to switch.`);
+    }
+  };
+  let mode = "pro";
+  try { mode = localStorage.getItem(DESIGN_KEY) || "pro"; } catch {}
+  const actions = document.querySelector(".header-actions");
+  if (actions && !document.getElementById("design-toggle-btn")) {
+    actions.insertAdjacentHTML("afterbegin",
+      `<button type="button" id="design-toggle-btn" class="design-toggle-btn"></button>`);
+    const btn = document.getElementById("design-toggle-btn");
+    btn.addEventListener("click", () => {
+      mode = mode === "classic" ? "pro" : "classic";
+      try { localStorage.setItem(DESIGN_KEY, mode); } catch {}
+      apply(mode);
+    });
+  }
+  apply(mode);
+})();
+
+const THEME_KEY = "sportsHubTheme_v3";
   const themeBtn = document.getElementById("theme-btn");
   const dateEl = document.getElementById("v3-date");
   const content = document.getElementById("content");
