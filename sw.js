@@ -6,7 +6,7 @@
      so live scores are never cached.
    Cache cleanup only touches V3 caches. */
 
-const CACHE_VERSION = "sports-v3-shell-v1";
+const CACHE_VERSION = "sports-v3-shell-v2";
 const SHELL_URLS = ["./", "./index.html", "./icon.svg", "./manifest.json"];
 
 self.addEventListener("install", (event) => {
@@ -38,7 +38,7 @@ self.addEventListener("fetch", (event) => {
 
   if (request.mode === "navigate") {
     event.respondWith(
-      fetch(request)
+      fetch(request, { cache: "no-store" })
         .then((response) => {
           const copy = response.clone();
           caches.open(CACHE_VERSION).then((cache) => cache.put("./index.html", copy));
@@ -47,6 +47,23 @@ self.addEventListener("fetch", (event) => {
         .catch(async () =>
           (await caches.match("./index.html", { ignoreSearch: true })) || Response.error()
         )
+    );
+    return;
+  }
+
+  // App code/styles: network-first so a new release is never
+  // masked by the previous version's cached copy.
+  if (/\/(app\.js|styles\.css|desktop\.js|desktop\.css)$/.test(url.pathname)) {
+    event.respondWith(
+      fetch(request, { cache: "no-store" })
+        .then((response) => {
+          if (response.ok) {
+            const copy = response.clone();
+            caches.open(CACHE_VERSION).then((cache) => cache.put(request, copy));
+          }
+          return response;
+        })
+        .catch(() => caches.match(request, { ignoreSearch: true }))
     );
     return;
   }
