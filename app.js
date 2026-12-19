@@ -269,7 +269,7 @@ function getF1DriverTeam(compObj, driverName) {
   return "";
 }
 
-/* ---------- SPORTSBOOK LINKS: REMOVED IN V3 (AD-FREE) ---------- */
+/* ---------- DRAFTKINGS LINKS (restored v22 at Justin's request) ---------- */
 const DK_LEAGUE_URLS = {
   "football/college-football": "https://sportsbook.draftkings.com/leagues/football/ncaaf",
   "basketball/mens-college-basketball": "https://sportsbook.draftkings.com/leagues/basketball/ncaab",
@@ -282,6 +282,7 @@ const DK_LEAGUE_URLS = {
   "hockey/nhl": "https://sportsbook.draftkings.com/leagues/hockey/nhl",
   "basketball/nba": "https://sportsbook.draftkings.com/leagues/basketball/nba",
   "baseball/mlb": "https://sportsbook.draftkings.com/leagues/baseball/mlb",
+  "baseball/college-baseball": "https://sportsbook.draftkings.com/leagues/baseball/ncaa-baseball",
   "cricket/8048": "https://sportsbook.draftkings.com/leagues/cricket/indian-premier-league"
 };
 
