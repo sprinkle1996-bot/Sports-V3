@@ -3278,9 +3278,16 @@ function renderFieldHtml(data) {
   const midPlayX = (prevX + ballX) / 2;
   const arcLift = isKick ? 3 : isPass ? 7 : 17;
   if (!playActionLabel && plays.length) {
-    playActionLabel = isCurrent ? "IN PLAY" : "FINAL DRIVE";
+    if (/timeout/.test(playBlob)) playActionLabel = "TIMEOUT";
+    else if (/penalty/.test(playBlob)) playActionLabel = "PENALTY";
+    else if (/end of|two-minute|2 minute/.test(playBlob)) playActionLabel = "";
+    else playActionLabel = isCurrent ? "IN PLAY" : "FINAL DRIVE";
   }
-  const showPlayPath = plays.length > 0 && (Math.abs(ballX - prevX) > 0.8 || isPass || isKick);
+  // Throwing trail only for an actual pass (kick arc for kicks).
+  // Timeouts/runs/stoppages get no arc — a stray arc from a bogus
+  // start spot reads like a touchdown pass that never happened.
+  const hasStartSpot = Number.isFinite(lastPlay.start?.yardsToEndzone);
+  const showPlayPath = plays.length > 0 && hasStartSpot && (isPass || isKick);
   const playPathSvg = showPlayPath ? `
     <path class="tracker-shot-arc tracker-play-path" d="M ${prevX} 23 Q ${midPlayX} ${arcLift} ${ballX} 23" fill="none" stroke="${isTD ? "#ffd60a" : "#ffffff"}" stroke-width="1.3" stroke-linecap="round" stroke-dasharray="2.4 1.4" />
     <circle cx="${prevX}" cy="23" r="1.5" fill="rgba(255,255,255,0.85)" />
