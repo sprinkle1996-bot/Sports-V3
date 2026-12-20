@@ -3262,14 +3262,21 @@ function renderFieldHtml(data) {
   const prevX = toSvgX(prevFieldYard);
   const playBlob = `${lastPlay.type?.text || ""} ${lastPlay.text || ""}`.toLowerCase();
   const gain = Number(lastPlay.statYardage ?? (prevYardsToEZ - endYardsToEZ)) || 0;
-  const isTD = Boolean(lastPlay.scoringPlay) || /touchdown/.test(playBlob);
-  const isPass = /pass|completion|incomplete|interception/.test(playBlob);
+  const isTimeoutPlay = /timeout/.test(playBlob);
+  const isPenaltyPlay = /penalty|pass interference|holding|offsides|false start|encroachment/.test(playBlob);
   const isSack = /sack/.test(playBlob);
-  const isKick = /punt|field goal|kickoff|extra point/.test(playBlob);
-  const isRun = !isPass && !isKick && /rush|run|scramble|kneel/.test(playBlob);
+  const isTD = !isTimeoutPlay && !isPenaltyPlay
+    && (Boolean(lastPlay.scoringPlay) || (/touchdown/.test(playBlob) && !/no touchdown|touchdown.*(overturned|called back|nullified)/.test(playBlob)));
+  // A sack or a pass-interference flag mentions a pass but no throw happened.
+  const isPass = !isTimeoutPlay && !isPenaltyPlay && !isSack
+    && /pass|completion|incomplete|interception/.test(playBlob);
+  const isKick = !isTimeoutPlay && !isPenaltyPlay && /punt|field goal|kickoff|extra point/.test(playBlob);
+  const isRun = !isPass && !isKick && !isPenaltyPlay && /rush|run|scramble|kneel/.test(playBlob);
   let playActionLabel = "";
   let playActionCls = "info";
-  if (isTD) { playActionLabel = "TOUCHDOWN"; playActionCls = "goal"; }
+  if (isTimeoutPlay) { playActionLabel = "TIMEOUT"; }
+  else if (isPenaltyPlay) { playActionLabel = "PENALTY"; playActionCls = "miss"; }
+  else if (isTD) { playActionLabel = "TOUCHDOWN"; playActionCls = "goal"; }
   else if (isSack) { playActionLabel = `SACK ${gain}`; playActionCls = "miss"; }
   else if (isPass && /incomplete|interception/.test(playBlob)) { playActionLabel = /interception/.test(playBlob) ? "INTERCEPTED" : "INCOMPLETE"; playActionCls = "miss"; }
   else if (isPass) { playActionLabel = `PASS ${gain >= 0 ? "+" : ""}${gain}`; }
@@ -3474,11 +3481,9 @@ function renderCourtHtml(data) {
   }).join("");
 
   let activeSvg = "";
-  const activePlayWithCoord = (lastPlay?.shootingPlay && validCoord(lastPlay?.coordinate))
-    ? lastPlay
-    : (recentShots.length > 0
-        ? recentShots[recentShots.length - 1]
-        : (validCoord(lastPlay?.coordinate) ? lastPlay : null));
+  // Only the last play can draw a shot arc. Falling back to the most recent
+  // shot made a timeout/foul look like a shot had just gone up.
+  const activePlayWithCoord = validCoord(lastPlay?.coordinate) ? lastPlay : null;
 
   if (activePlayWithCoord && validCoord(activePlayWithCoord.coordinate)) {
     const isAway = String(activePlayWithCoord.team?.id || "") === t.awayId;
@@ -3713,17 +3718,22 @@ function renderRinkHtml(data) {
   const activeIsAway = String(activePlay?.team?.id || "") === t.awayId;
   const activeColor = activeIsAway ? t.awayColor : t.homeColor;
   const activeAbbr = activeIsAway ? t.awayAbbr : t.homeAbbr;
-  const apText = `${activePlay?.type?.text || ""} ${activePlay?.text || ""}`.toLowerCase();
+  // Label and shot line describe the LAST play only. activePlay may be an
+  // older play kept just for puck position; using it here made a stoppage
+  // after a shot still read as that shot (or a goal).
+  const apText = `${lastPlay?.type?.text || ""} ${lastPlay?.text || ""}`.toLowerCase();
 
   let actionLabel = "IN PLAY";
   let actionCls = "info";
-  const isGoal = Boolean(activePlay?.scoringPlay) || /\bgoal\b/.test(apText);
-  const isShot = isGoal || /shot|save/.test(apText);
-  if (isGoal) { actionLabel = "GOAL!"; actionCls = "goal"; }
+  const isGoal = Boolean(lastPlay?.scoringPlay)
+    || (/\bgoal\b/.test(apText) && !/shot on goal|no goal|goal.*(disallowed|waved off|overturned)/.test(apText));
+  const isShot = (isGoal || /shot|save/.test(apText)) && activePlay === lastPlay;
+  if (/timeout|stoppage/.test(apText)) { actionLabel = "STOPPAGE"; }
+  else if (isGoal) { actionLabel = "GOAL!"; actionCls = "goal"; }
   else if (apText.includes("missed") || apText.includes("blocked")) { actionLabel = "BLOCK / MISS"; actionCls = "miss"; }
   else if (isShot) { actionLabel = "SHOT ON GOAL"; actionCls = "info"; }
   else if (apText.includes("faceoff")) { actionLabel = "FACEOFF"; }
-  else if (apText.includes("hit")) { actionLabel = "HIT"; }
+  else if (/\bhit\b/.test(apText)) { actionLabel = "HIT"; }
   else if (apText.includes("penalty")) { actionLabel = "PENALTY"; actionCls = "miss"; }
 
   const priorShotsSvg = plays
@@ -3938,11 +3948,9 @@ function renderSoccerPitchHtml(data) {
     return null;
   };
 
-  const actionEvent = (() => {
-    const blobOf = (ev) => `${ev?.type?.text || ""} ${ev?.text || ""}`.toLowerCase();
-    if (latest && /goal|attempt|shot|save|corner|free kick|penalty|card/.test(blobOf(latest))) return latest;
-    return [...feed].reverse().find(ev => ev?.scoringPlay || /\b(goal!?|attempt|shot|saved|corner)\b/.test(blobOf(ev))) || latest;
-  })();
+  // Latest event only: falling back to an earlier goal/shot kept a GOAL!
+  // arc on screen through substitutions and other stoppages.
+  const actionEvent = latest;
   const latestBlob = `${actionEvent?.type?.text || ""} ${actionEvent?.text || ""}`.toLowerCase();
   const activeIsAway = inferIsAway(actionEvent || latest);
   const activeColor = activeIsAway === true
@@ -3962,16 +3970,28 @@ function renderSoccerPitchHtml(data) {
     const boxX = attacksRight ? 102 : 4;
     const thirdX = attacksRight ? 82 : 4;
 
-    const isGoal = Boolean(actionEvent.scoringPlay) || /\b(goal!?|penalty\s*-\s*scored|own goal)\b/.test(latestBlob);
+    const isGoalKick = /goal kick/.test(latestBlob);
+    const isGoal = !isGoalKick && (Boolean(actionEvent.scoringPlay)
+      || (/\b(goal!?|penalty\s*-\s*scored|own goal)\b/.test(latestBlob)
+        && !/no goal|goal.*(disallowed|chalked off|ruled out)/.test(latestBlob)));
     const isSave = !isGoal && /\b(attempt saved|saved by|great save|goalkeeper saves|\bsave\b)\b/.test(latestBlob);
     const isCorner = /\bcorner\b/.test(latestBlob);
-    const isFreeKick = /\b(free kick|penalty|foul)\b/.test(latestBlob);
+    const isFreeKick = /\b(free kick|penalty)\b/.test(latestBlob) && !/penalty.*(awarded|missed|saved)/.test(latestBlob);
+    const isFoul = !isFreeKick && /\bfoul\b/.test(latestBlob);
     const isShot = !isGoal && !isSave && /\b(attempt|shot|header|misses|blocked|crossbar|post|wide|high)\b/.test(latestBlob);
     const isRed = /\bred card\b/.test(latestBlob);
     const isYellow = /\byellow card\b/.test(latestBlob);
     const isSub = /\bsubstitution\b/.test(latestBlob);
 
-    if (isGoal) {
+    if (isGoalKick) {
+      actionLabel = "GOAL KICK";
+      actionCls = "info";
+      const gkX = attacksRight ? 10 : 110;
+      actionZoneSvg = `
+        <circle class="tracker-pulse" cx="${gkX}" cy="25" r="4.6" fill="${escapeHtml(activeColor)}" fill-opacity="0.36" />
+        <circle cx="${gkX}" cy="25" r="2.3" fill="#ffffff" stroke="${escapeHtml(activeColor)}" stroke-width="0.8" />
+      `;
+    } else if (isGoal) {
       actionLabel = "GOAL!";
       actionCls = "goal";
       const shotX = attacksRight ? 96 : 24;
@@ -4039,6 +4059,7 @@ function renderSoccerPitchHtml(data) {
       `;
     } else {
       if (isSub) actionLabel = "SUB";
+      else if (isFoul) actionLabel = "FOUL";
       const midX = activeIsAway === true ? 74 : (activeIsAway === false ? 46 : 60);
       actionZoneSvg = `
         <rect x="${activeIsAway === true ? 60 : (activeIsAway === false ? 4 : 40)}" y="4" width="${activeIsAway === null ? 40 : 56}" height="42" fill="${escapeHtml(activeColor)}" fill-opacity="0.12" />
