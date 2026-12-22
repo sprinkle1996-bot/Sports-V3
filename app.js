@@ -677,10 +677,8 @@ function renderOddsStrip(comp, state, away, home, leaguePath = "", eventId = "")
   if (state === "post") return "";
   const awayAbbr = away?.team?.abbreviation || "Away";
   const homeAbbr = home?.team?.abbreviation || "Home";
-  const parts = formatOddsParts(comp?.odds?.[0], awayAbbr, homeAbbr);
-  if (parts.length) return oddsStripHtml(parts, state === "in");
-  // Scoreboard odds go null once a game starts; live lines come from
-  // ESPN's core odds endpoint, hydrated into this placeholder.
+  // Live games: NEVER show scoreboard odds (pregame line) as live.
+  // Hydrate the real live line from ESPN's core odds endpoint.
   if (state === "in" && leaguePath && eventId) {
     return `
     <div class="odds-strip odds-strip-live" data-live-odds="${escapeHtml(leaguePath)}:${escapeHtml(eventId)}" data-away-abbr="${escapeHtml(awayAbbr)}" data-home-abbr="${escapeHtml(homeAbbr)}">
@@ -689,6 +687,8 @@ function renderOddsStrip(comp, state, away, home, leaguePath = "", eventId = "")
     </div>
   `;
   }
+  const parts = formatOddsParts(comp?.odds?.[0], awayAbbr, homeAbbr);
+  if (parts.length) return oddsStripHtml(parts, false);
   return "";
 }
 
@@ -709,9 +709,10 @@ async function fetchLiveOdds(leaguePath, eventId) {
     // the "Live Odds" provider (id 200, priority 0). Taking [0]
     // showed closing pregame odds labeled as live.
     const items = data.items || [];
-    const odds = items.find(i => String(i.provider?.id) === "200" || /live/i.test(i.provider?.name || ""))
-      || [...items].sort((a, b) => (a.provider?.priority ?? 99) - (b.provider?.priority ?? 99))[0]
-      || null;
+    // No live provider = no live line (some live games, e.g. NHL,
+    // only carry the pregame entry). Return null so the strip hides
+    // instead of labeling the pregame line as live.
+    const odds = items.find(i => String(i.provider?.id) === "200" || /live/i.test(i.provider?.name || "")) || null;
     liveOddsCache.set(key, { at: Date.now(), odds });
     return odds;
   } catch {
@@ -5865,7 +5866,13 @@ window.__switchTeamTab = async function(tab) {
 
       const odds = comp?.odds?.[0];
       let oddsLine = "";
-      if (st !== "post" && odds) {
+      if (st === "in" && ev.id) {
+        // Live: hydrate the real live line; scoreboard odds are pregame.
+        const lp = leaguePath.startsWith("soccer/")
+          ? (ev.league?.slug ? `soccer/${ev.league.slug}` : leaguePath)
+          : leaguePath;
+        oddsLine = `<div class="odds-strip odds-strip-live" data-live-odds="${escapeHtml(lp)}:${escapeHtml(ev.id)}" data-away-abbr="${escapeHtml(away?.team?.abbreviation || "Away")}" data-home-abbr="${escapeHtml(home?.team?.abbreviation || "Home")}"><span class="odds-label">● Live Odds</span> <span class="live-odds-value">…</span></div>`;
+      } else if (st === "pre" && odds) {
         const parts = [];
         if (odds.details) parts.push(`Spread: ${odds.details}`);
         if (odds.overUnder !== undefined) parts.push(`Total: ${odds.overUnder}`);
@@ -5904,6 +5911,7 @@ window.__switchTeamTab = async function(tab) {
 
     tpBodyEl.innerHTML = `<div class="tp-sched-card"><div class="tp-sched-heading">Schedule & Results</div>${rowsHtml}</div><div id="tp-team-news"><div class="tp-news-heading">Latest ${escapeHtml(name)} News</div><div class="empty" style="padding:18px 0;">Loading team news...</div></div>`;
     hydrateAllOpenSlots(tpBodyEl);
+    hydrateLiveOdds(tpBodyEl);
     fillTeamNewsSection();
     return;
   }
