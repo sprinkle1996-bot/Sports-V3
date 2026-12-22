@@ -705,7 +705,13 @@ async function fetchLiveOdds(leaguePath, eventId) {
     const res = await fetch(`https://sports.core.api.espn.com/v2/sports/${sport}/leagues/${league}/events/${eventId}/competitions/${eventId}/odds`);
     if (!res.ok) throw new Error("odds fetch failed");
     const data = await res.json();
-    const odds = (data.items || [])[0] || null;
+    // items[0] is the PREGAME line (provider 100); the live line is
+    // the "Live Odds" provider (id 200, priority 0). Taking [0]
+    // showed closing pregame odds labeled as live.
+    const items = data.items || [];
+    const odds = items.find(i => String(i.provider?.id) === "200" || /live/i.test(i.provider?.name || ""))
+      || [...items].sort((a, b) => (a.provider?.priority ?? 99) - (b.provider?.priority ?? 99))[0]
+      || null;
     liveOddsCache.set(key, { at: Date.now(), odds });
     return odds;
   } catch {
@@ -4787,12 +4793,13 @@ function renderBoxScoreHtml(data, leaguePath, activeSubtab = "tracker", activePl
   }
 
   const drawerState = data.header?.competitions?.[0]?.status?.type?.state;
-  const drawerOddsHtml = drawerState === "in"
-    ? oddsStripHtml(formatOddsParts(
-        (data.pickcenter || [])[0],
-        awayTeam?.team?.abbreviation || "Away",
-        homeTeam?.team?.abbreviation || "Home"
-      ), true)
+  // pickcenter is the pregame line only; hydrate the live line from
+  // the core odds endpoint like the scoreboard cards do.
+  const drawerOddsHtml = drawerState === "in" && eventId
+    ? `<div class="odds-strip odds-strip-live" data-live-odds="${escapeHtml(leaguePath)}:${escapeHtml(eventId)}" data-away-abbr="${escapeHtml(awayTeam?.team?.abbreviation || "Away")}" data-home-abbr="${escapeHtml(homeTeam?.team?.abbreviation || "Home")}">
+      <span class="odds-label">● Live Odds</span>
+      <span class="live-odds-value">…</span>
+    </div>`
     : "";
 
   return `
