@@ -80,7 +80,9 @@ const PLAYOFF_LEAGUES = new Set([
   "hockey/nhl",
   "baseball/mlb",
   "soccer/uefa.champions",
-  "cricket/8048"
+  "cricket/8048",
+  "basketball/mens-college-basketball",
+  "baseball/college-baseball"
 ]);
 
 const LEAGUES = [
@@ -2674,7 +2676,234 @@ function renderByePills(teams) {
   `;
 }
 
+/* ---------- LIVE PLAYOFF BRACKET ----------
+   Once the postseason field is set, the bracket renders ESPN's
+   actual postseason events grouped by round: scores, series state,
+   winners, and the next-round matchups ESPN populates as teams
+   advance. Before that, buildPlayoffBracketHtml falls back to the
+   standings projection. Refreshed by the 30s silent refresh while
+   the standings/bracket view is open. */
+const liveBracketCache = new Map();
+const PLAYOFF_WINDOWS = {
+  // [startMonth, startDay, endMonth, endDay] scanned by date
+  "basketball/nba": [4, 12, 6, 30],
+  "hockey/nhl": [4, 16, 6, 30],
+  "baseball/mlb": [9, 28, 11, 10],
+  "soccer/uefa.champions": [2, 10, 6, 10],
+  "cricket/8048": [5, 18, 6, 8],
+  "basketball/mens-college-basketball": [3, 15, 4, 10],
+  "baseball/college-baseball": [5, 28, 6, 30],
+};
+const UCL_ROUNDS = {
+  "knockout-round-playoffs": "Knockout Play-off Round",
+  "round-of-16": "Round of 16",
+  "quarterfinals": "Quarterfinals",
+  "semifinals": "Semifinals",
+  "final": "Final",
+};
+
+function playoffRoundLabel(leaguePath, event) {
+  const comp = event.competitions?.[0] || {};
+  const note = (comp.notes || []).map(n => n.headline || "").join(" ");
+  if (leaguePath === "soccer/uefa.champions") return UCL_ROUNDS[event.season?.slug] || "";
+  if (leaguePath === "football/college-football") {
+    if (/first round/i.test(note)) return "First Round";
+    if (/quarterfinal/i.test(note)) return "Quarterfinals";
+    if (/semifinal/i.test(note)) return "Semifinals";
+    if (/national championship/i.test(note)) return "National Championship";
+    return "";
+  }
+  if (leaguePath === "football/nfl") {
+    if (/wild card/i.test(note)) return "Wild Card";
+    if (/divisional/i.test(note)) return "Divisional Round";
+    if (/conference championship/i.test(note)) return "Conference Championships";
+    if (/super bowl/i.test(note)) return "Super Bowl";
+    return "";
+  }
+  if (leaguePath === "cricket/8048") {
+    if (/qualifier 1/i.test(note)) return "Qualifier 1";
+    if (/eliminator/i.test(note)) return "Eliminator";
+    if (/qualifier 2/i.test(note)) return "Qualifier 2";
+    if (/final/i.test(note)) return "Final";
+    return event.season?.type === 3 ? "Playoffs" : "";
+  }
+  // Series / tournament leagues: note is "East 1st Round - Game 6",
+  // "ALDS - Game 2", "NCAA ... - East Region - 1st Round", etc.
+  if (event.season?.type !== 3 && leaguePath !== "baseball/college-baseball") return "";
+  let label = note.replace(/\s*-\s*Game\s*\d+.*$/i, "").trim();
+  label = label.replace(/^NCAA Men's Basketball Championship\s*-\s*/i, "");
+  label = label.replace(/^Men's College World Series\s*-\s*/i, "College World Series · ");
+  return label;
+}
+
+async function fetchPlayoffEvents(leaguePath, nowMs) {
+  const base = `https://site.api.espn.com/apis/site/v2/sports/${leaguePath}/scoreboard`;
+  const urls = [];
+  if (leaguePath === "football/college-football") {
+    urls.push(`${base}?seasontype=3&week=999&limit=50`);
+  } else if (leaguePath === "football/nfl") {
+    for (let w = 1; w <= 4; w++) urls.push(`${base}?seasontype=3&week=${w}&limit=50`);
+  } else {
+    const win = PLAYOFF_WINDOWS[leaguePath];
+    if (!win) return [];
+    const year = new Date(nowMs).getFullYear();
+    const start = Date.UTC(year, win[0] - 1, win[1]);
+    const end = Date.UTC(year, win[2] - 1, win[3]);
+    // Only scan when the window is near/now; otherwise the
+    // standings projection is the right bracket.
+    if (nowMs < start - 14 * 864e5 || nowMs > end + 7 * 864e5) return [];
+    const scanEnd = Math.min(end, nowMs + 21 * 864e5);
+    const extra = leaguePath === "basketball/mens-college-basketball" ? "&groups=100" : "";
+    for (let d = start; d <= scanEnd; d += 864e5) {
+      const dt = new Date(d);
+      const ymd = `${dt.getUTCFullYear()}${String(dt.getUTCMonth() + 1).padStart(2, "0")}${String(dt.getUTCDate()).padStart(2, "0")}`;
+      urls.push(`${base}?dates=${ymd}&limit=100${extra}`);
+    }
+  }
+  const events = [];
+  const seen = new Set();
+  for (let i = 0; i < urls.length; i += 10) {
+    const batch = await Promise.allSettled(urls.slice(i, i + 10).map(async u => {
+      const res = await fetch(u);
+      if (!res.ok) throw new Error("scoreboard fetch failed");
+      return res.json();
+    }));
+    batch.forEach(r => {
+      if (r.status !== "fulfilled") return;
+      (r.value.events || []).forEach(e => {
+        if (!seen.has(e.id)) { seen.add(e.id); events.push(e); }
+      });
+    });
+  }
+  return events
+    .map(e => ({ event: e, round: playoffRoundLabel(leaguePath, e) }))
+    .filter(x => x.round)
+    .sort((a, b) => Date.parse(a.event.date) - Date.parse(b.event.date));
+}
+
+function liveBracketTeamRow(leaguePath, comp, side, display) {
+  const t = side?.team || {};
+  const isTbd = !t.id || t.abbreviation === "TBD" || t.displayName === "TBD";
+  if (isTbd) return `<div class="bracket-team"><span class="bracket-name" style="color:var(--text-dim);">TBD</span></div>`;
+  const seed = side.curatedRank?.current;
+  const name = t.shortDisplayName || t.name || t.displayName || "";
+  const isFav = isFavorited(leaguePath, t.id, [name, t.displayName, t.abbreviation]);
+  const cls = display.winnerId ? (display.winnerId === t.id ? "winner" : "loser") : "";
+  return `
+    <div class="bracket-team ${cls} ${isFav ? "pinned" : ""}">
+      <div class="bracket-team-left">
+        <span class="bracket-seed">${seed && seed < 99 ? escapeHtml(seed) : ""}</span>
+        ${t.logo ? `<img class="bracket-logo" src="${escapeHtml(t.logo)}" alt="" loading="lazy" />` : ""}
+        <span class="bracket-name">${isFav ? "★ " : ""}${escapeHtml(name)}</span>
+      </div>
+      <span class="bracket-score">${escapeHtml(display.score ?? "")}</span>
+    </div>`;
+}
+
+function renderLiveMatchup(leaguePath, games) {
+  // games: events for one matchup (series or two legs), date order.
+  const latest = games[games.length - 1];
+  const comp = latest.competitions?.[0] || {};
+  const sides = comp.competitors || [];
+  const state = latest.status?.type?.state;
+  const series = comp.series;
+  const isSeries = series && series.totalCompetitions > 1 && leaguePath !== "soccer/uefa.champions";
+  const wins = id => (series?.competitors || []).find(c => String(c.id) === String(id))?.wins;
+  let winnerId = null;
+  if (isSeries && series.completed) {
+    winnerId = sides.map(s => s.team?.id).find(id => wins(id) > (series.totalCompetitions / 2)) || null;
+  } else if (games.length === 1 && state === "post") {
+    winnerId = sides.find(s => s.winner)?.team?.id || null;
+  } else if (leaguePath === "soccer/uefa.champions" && games.length >= 2 && state === "post") {
+    const agg = {};
+    games.forEach(g => (g.competitions?.[0]?.competitors || []).forEach(s => {
+      agg[s.team?.id] = (agg[s.team?.id] || 0) + (Number(s.score) || 0);
+    }));
+    const ids = sides.map(s => s.team?.id);
+    if (agg[ids[0]] !== agg[ids[1]]) winnerId = agg[ids[0]] > agg[ids[1]] ? ids[0] : ids[1];
+    else winnerId = sides.find(s => s.winner)?.team?.id || null; // pens
+  }
+  const rows = sides.map(side => {
+    let score = "";
+    if (isSeries) score = wins(side.team?.id) ?? "";
+    else if (leaguePath === "soccer/uefa.champions" && games.length > 1) {
+      score = games.map(g => {
+        const s = (g.competitions?.[0]?.competitors || []).find(x => x.team?.id === side.team?.id);
+        return s && g.status?.type?.state !== "pre" ? (s.score ?? "–") : "–";
+      }).join(" · ");
+    } else if (state !== "pre") score = side.score ?? "";
+    return liveBracketTeamRow(leaguePath, comp, side, { score, winnerId });
+  }).join("");
+  let meta = "";
+  if (isSeries && series.summary) meta = series.summary;
+  else if (state === "in") meta = latest.status?.type?.shortDetail || "Live";
+  else if (state === "pre") {
+    const d = new Date(latest.date);
+    meta = isNaN(d) ? "" : d.toLocaleDateString([], { month: "short", day: "numeric" }) +
+      " · " + d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  } else if (state === "post") meta = "Final";
+  return `<div class="bracket-matchup">${rows}${meta ? `<div class="bracket-meta">${escapeHtml(meta)}</div>` : ""}</div>`;
+}
+
+async function buildLivePlayoffBracketHtml(leaguePath, forceFresh = false, nowMs = Date.now()) {
+  try {
+    const cached = liveBracketCache.get(leaguePath);
+    if (cached && !forceFresh && nowMs - cached.at < 5 * 60 * 1000) return cached.html;
+    const found = await fetchPlayoffEvents(leaguePath, nowMs);
+    const realTeam = e => (e.competitions?.[0]?.competitors || [])
+      .every(s => s.team?.id && s.team?.abbreviation !== "TBD");
+    const started = found.some(({ event }) =>
+      event.status?.type?.state !== "pre" ||
+      (realTeam(event) && Date.parse(event.date) <= nowMs + 14 * 864e5));
+    if (!found.length || !started) {
+      liveBracketCache.set(leaguePath, { at: nowMs, html: "" });
+      return "";
+    }
+    // Group by round (earliest game first), then by matchup pair.
+    const rounds = new Map();
+    found.forEach(({ event, round }) => {
+      if (!rounds.has(round)) rounds.set(round, new Map());
+      const ids = (event.competitions?.[0]?.competitors || [])
+        .map(s => s.team?.id || "TBD").sort().join("-");
+      const key = ids === "TBD-TBD" ? `tbd-${event.id}` : ids;
+      const matchups = rounds.get(round);
+      if (!matchups.has(key)) matchups.set(key, []);
+      matchups.get(key).push(event);
+    });
+    const anyLive = found.some(({ event }) => event.status?.type?.state === "in");
+    const title = {
+      "football/college-football": "College Football Playoff",
+      "football/nfl": "NFL Playoffs",
+      "basketball/nba": "NBA Playoffs",
+      "hockey/nhl": "Stanley Cup Playoffs",
+      "baseball/mlb": "MLB Postseason",
+      "soccer/uefa.champions": "Champions League Knockout",
+      "cricket/8048": "IPL Playoffs",
+      "basketball/mens-college-basketball": "NCAA Tournament",
+      "baseball/college-baseball": "College World Series",
+    }[leaguePath] || "Playoffs";
+    const body = [...rounds.entries()].map(([round, matchups]) => `
+      <div class="bracket-section-label">${escapeHtml(round)}</div>
+      <div class="bracket-grid">${[...matchups.values()].map(g => renderLiveMatchup(leaguePath, g)).join("")}</div>
+    `).join("");
+    const html = `
+      <div class="bracket-card">
+        <div class="bracket-header">
+          <div class="bracket-title">${escapeHtml(title)}</div>
+          <div class="bracket-sub">${anyLive ? "● Live" : "Live bracket"}</div>
+        </div>
+        ${body}
+      </div>`;
+    liveBracketCache.set(leaguePath, { at: nowMs, html });
+    return html;
+  } catch {
+    return "";
+  }
+}
+
 async function buildPlayoffBracketHtml(leaguePath, forceFresh = false) {
+  const liveHtml = await buildLivePlayoffBracketHtml(leaguePath, forceFresh);
+  if (liveHtml) return liveHtml;
 
   if (leaguePath === "football/college-football") {
     try {
@@ -2908,10 +3137,11 @@ async function buildPlayoffBracketHtml(leaguePath, forceFresh = false) {
 }
 
 async function renderPlayoffBracket(leaguePath, forceFresh = false) {
-  contentEl.innerHTML = `<div class="empty">Building current playoff bracket...</div>`;
+  if (!forceFresh) contentEl.innerHTML = `<div class="empty">Building current playoff bracket...</div>`;
   const html = await buildPlayoffBracketHtml(leaguePath, forceFresh);
   if (currentLeague !== leaguePath || currentView !== "standings") return;
-  contentEl.innerHTML = html || `<div class="empty">Playoff bracket data is not available for this league yet.</div>`;
+  const next = html || `<div class="empty">Playoff bracket data is not available for this league yet.</div>`;
+  if (contentEl.innerHTML !== next) contentEl.innerHTML = next;
 }
 
 function renderLeagueStandings(groups, leaguePath) {
@@ -6842,13 +7072,15 @@ function refreshTodayScoresIfReady(minGapMs = 0) {
   const isLiveAll = currentLeague === "live-all";
   const isMyTeamsScores = currentLeague === "my-teams" && currentView === "scores";
   const isLeagueTodayScores = currentLeague !== "my-teams" && currentLeague !== "live-all" && currentView === "scores" && dateMode === "today";
-  if (!isLiveAll && !isMyTeamsScores && !isLeagueTodayScores) return;
+  const isPlayoffStandings = currentView === "standings" && PLAYOFF_LEAGUES.has(currentLeague);
+  if (!isLiveAll && !isMyTeamsScores && !isLeagueTodayScores && !isPlayoffStandings) return;
 
   const now = Date.now();
   if (now - lastRefreshAt < minGapMs) return;
   lastRefreshAt = now;
 
   if (isLiveAll) loadAllLiveScores(true);
+  else if (isPlayoffStandings) loadStandings(true);
   else if (isMyTeamsScores) loadCombinedScores(true);
   else loadScores(true);
 }

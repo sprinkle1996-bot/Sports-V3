@@ -3861,3 +3861,20 @@ html.design-pro .icon-btn { border: 0.5px solid var(--border); background: var(-
   cursor: pointer; white-space: nowrap;
 }
 html.design-pro .design-toggle-btn { background: var(--pro-grad); color: #fff; border-color: transparent; box-shadow: var(--pro-glow); }
+
+/* Live playoff bracket */
+.bracket-score {
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  padding-right: 2px;
+}
+.bracket-team.winner .bracket-name,
+.bracket-team.winner .bracket-score { font-weight: 900; }
+.bracket-team.loser { opacity: 0.45; }
+.bracket-meta {
+  font-size: 0.68rem;
+  font-weight: 700;
+  color: var(--text-sec);
+  padding: 4px 10px 6px;
+  border-top: 1px solid var(--border);
+}
