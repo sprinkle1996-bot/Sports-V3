@@ -3878,3 +3878,7 @@ html.design-pro .design-toggle-btn { background: var(--pro-grad); color: #fff; b
   padding: 4px 10px 6px;
   border-top: 1px solid var(--border);
 }
+
+
+/* YouTube sign-in (Premium ad-free clips) */
+.yt-signin-btn { text-decoration: none; }
