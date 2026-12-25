@@ -4876,9 +4876,12 @@ function extractAllGameVideos(data) {
     });
   });
 
+  // Live: newest ESPN clips first — they post within minutes of a
+  // play, well before YouTube highlights exist.
+  const state = data.header?.competitions?.[0]?.status?.type?.state;
+  if (state === "in") clips.reverse();
   // Once a game is final, the full-game highlight leads the feed;
   // key-play clips keep their original order behind it.
-  const state = data.header?.competitions?.[0]?.status?.type?.state;
   if (state === "post") {
     const rank = c => c.isFullHighlight ? 0 : (/^highlight$/i.test(c.coverage) ? 1 : 2);
     clips.sort((a, b) => rank(a) - rank(b));
@@ -7192,7 +7195,9 @@ function buildLiveSummarySignature(data) {
     sit.onFirst ? 1 : 0,
     sit.onSecond ? 1 : 0,
     sit.onThird ? 1 : 0,
-    sit.possession || ""
+    sit.possession || "",
+    (data?.videos || []).length,
+    (data?.videos || []).map(v => v.id || "").join(",")
   ].join("::");
 }
 
@@ -7309,7 +7314,7 @@ async function pollSingleLiveDrawer(cardEl) {
   if (!drawerState) return;
 
   const activeTab = drawerState.tab || "tracker";
-  if (activeTab === "highlights" || activeTab === "recap") return;
+  if (activeTab === "recap") return;
   if (inFlightLivePolls.has(cacheKey)) return;
 
   inFlightLivePolls.add(cacheKey);
@@ -7323,7 +7328,13 @@ async function pollSingleLiveDrawer(cardEl) {
 
     const latestState = openDrawers.get(cacheKey);
     const drawer = cardEl.querySelector(".box-drawer.open");
-    if (!latestState || !drawer || latestState.tab === "highlights" || latestState.tab === "recap") return;
+    if (!latestState || !drawer || latestState.tab === "recap") return;
+    // Never yank a playing clip out from under the viewer; the next
+    // tick after it pauses/ends picks up new ESPN clips.
+    if (latestState.tab === "highlights") {
+      const playing = [...drawer.querySelectorAll("video")].some(v => !v.paused && !v.ended);
+      if (playing) return;
+    }
 
     const prevSig = liveSummarySignatures.get(cacheKey)
       || (summaryCache.has(cacheKey) ? buildLiveSummarySignature(summaryCache.get(cacheKey)) : "");
@@ -7349,6 +7360,7 @@ async function pollSingleLiveDrawer(cardEl) {
     const curBody = drawer.querySelector(".box-body");
     if (newBody && curBody) {
       curBody.innerHTML = newBody.innerHTML;
+      if (latestState.tab === "highlights") hydrateYouTubeSlot(drawer, data, leaguePath);
       const playBox = curBody.querySelector(".last-play-box");
       if (playBox) {
         playBox.classList.add("play-flash");
