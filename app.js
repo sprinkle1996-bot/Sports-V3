@@ -1708,8 +1708,17 @@ window.__playEmbedUrl = function(thumbEl, embedUrl) {
   thumbEl.replaceWith(wrap);
 };
 
+/* Ad behavior split: clips that play through YouTube may show ads
+   (iOS won't keep a Premium sign-in inside the Home Screen app), so
+   they get their own category after the ad-free sources. */
+function clipPlaysThroughYouTube(c) {
+  return /youtube\.com|youtu\.be/i.test(`${c.embedUrl || ""} ${c.url || ""}`);
+}
+
 function renderHighlightlyCardsHtml(clips) {
-  return clips.map(c => {
+  const adFree = clips.filter(c => !clipPlaysThroughYouTube(c));
+  const youTube = clips.filter(c => clipPlaysThroughYouTube(c));
+  const card = c => {
     const mediaHtml = c.embedUrl
       ? `<div class="yt-thumb-wrap" onclick="event.stopPropagation(); window.__playEmbedUrl(this, '${escapeHtml(c.embedUrl)}')">
            ${c.thumbnail ? `<img src="${escapeHtml(c.thumbnail)}" alt="" loading="lazy" />` : ""}
@@ -1726,7 +1735,20 @@ function renderHighlightlyCardsHtml(clips) {
         </div>
       </div>
     `;
-  }).join("");
+  };
+  // Ad-free broadcaster clips lead; YouTube-sourced ones follow in
+  // their own group. Subheads only when both kinds are present —
+  // a single-kind list already sits under the section title/caveat.
+  const groups = [];
+  if (adFree.length) {
+    if (youTube.length) groups.push(`<div class="clip-group-title">Ad-Free Broadcaster Clips (${adFree.length})</div>`);
+    groups.push(adFree.map(card).join(""));
+  }
+  if (youTube.length) {
+    if (adFree.length) groups.push(`<div class="clip-group-title">YouTube Clips · May Show Ads (${youTube.length})</div>`);
+    groups.push(youTube.map(card).join(""));
+  }
+  return groups.join("");
 }
 
 /* ---------- YOUTUBE HIGHLIGHTS (DATA API v3 VIA WORKER + RSS FALLBACK) ---------- */
@@ -1910,7 +1932,6 @@ window.__playYouTubeEmbed = function(thumbEl, videoId) {
   const wrap = document.createElement("div");
   wrap.className = "yt-iframe-wrap";
   wrap.innerHTML = `<iframe src="https://www.youtube.com/embed/${encodeURIComponent(videoId)}?autoplay=1&rel=0&modestbranding=1" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>`;
-  thumbEl.replaceWith(wrap);
 };
 
 /* ---------- INSTANT DOM-LEVEL SWITCHERS ---------- */
@@ -4910,7 +4931,7 @@ async function hydrateYouTubeSlot(drawerEl, data, leaguePath) {
   loadYouTubeMatchesIntoSlot(slot, leaguePath, keywords, searchQueryText);
 }
 
-/* ---------- HIGHLIGHTS: X FIRST -> ESPN DIRECT CLIPS -> HIGHLIGHTLY / YOUTUBE ---------- */
+/* ---------- HIGHLIGHTS: AD-FREE ESPN FIRST -> X FEEDS -> YOUTUBE (MAY SHOW ADS) ---------- */
 function renderHighlightsHtml(data, leaguePath) {
   const headerComp = data.header?.competitions?.[0];
   const comps = headerComp?.competitors || [];
@@ -4938,12 +4959,9 @@ function renderHighlightsHtml(data, leaguePath) {
     </div>
   `;
   const fullHighlightHtml = fullHighlight
-    ? `<div class="x-section-title">★ Full Game Highlights</div>${clipCard(fullHighlight, "FULL GAME")}`
+    ? `<div class="x-section-title">★ Full Game Highlights · Ad-Free</div>${clipCard(fullHighlight, "FULL GAME")}`
     : "";
   const directClipsHtml = restClips.map(c => clipCard(c)).join("");
-  // Final game with no ESPN full highlight: broadcaster/league feed
-  // (where the full highlight usually lives) leads instead.
-  const broadcasterFirst = isFinal && !fullHighlight;
 
   const sections = [];
   if (fullHighlightHtml) sections.push(fullHighlightHtml);
@@ -4957,15 +4975,16 @@ function renderHighlightsHtml(data, leaguePath) {
     </div>
     <div class="x-embed-slot"></div>`;
   const espnSection = num => directClipsHtml
-    ? `<div class="x-section-title">${num}. ESPN ${fullHighlight ? "Key-Play " : "Direct In-App "}Clips (${restClips.length})</div>${directClipsHtml}`
+    ? `<div class="x-section-title">${num}. Ad-Free Clips · ESPN ${fullHighlight ? "Key-Play " : "Direct In-App "}(${restClips.length})</div>${directClipsHtml}`
     : "";
+  // YouTube-sourced highlights sit in their own category last:
+  // ad-free sources are promoted ahead of anything that may show ads.
   const broadcasterSection = num => `
-    <div class="x-section-title">${num}. Broadcaster & League Highlights (In-App)</div>
+    <div class="x-section-title">${num}. YouTube Highlights · May Show Ads</div>
+    <div class="yt-ad-caveat">⚠ These play through YouTube and may show ads — iOS doesn't keep your Premium sign-in inside the Home Screen app, so Premium can't skip them here. Ad-free clips are listed first, above.</div>
     <div class="yt-auto-slot"><div class="yt-status-note">Searching embeddable highlights...</div></div>`;
 
-  const order = broadcasterFirst
-    ? [broadcasterSection, xSection, espnSection]
-    : [xSection, espnSection, broadcasterSection];
+  const order = [espnSection, xSection, broadcasterSection];
   let num = sections.length;
   order.forEach(fn => {
     const html = fn(num + 1);
@@ -4974,7 +4993,7 @@ function renderHighlightsHtml(data, leaguePath) {
 
   return `
     ${sections.join("")}
-    <div class="x-section-title">More Highlights</div>
+    <div class="x-section-title">More on YouTube · May Show Ads</div>
     <div class="x-btn-grid">
       <a class="x-action-btn yt-btn" href="${ytUrl}" target="_blank" rel="noopener noreferrer">▶ Search YouTube: ${escapeHtml(awayName)} vs ${escapeHtml(homeName)}</a>
     </div>

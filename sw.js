@@ -6,7 +6,7 @@
      so live scores are never cached.
    Cache cleanup only touches V3 caches. */
 
-const CACHE_VERSION = "sports-v3-shell-v2";
+const CACHE_VERSION = "sports-v3-shell-v3";
 const SHELL_URLS = ["./", "./index.html", "./icon.svg", "./manifest.json"];
 
 self.addEventListener("install", (event) => {
