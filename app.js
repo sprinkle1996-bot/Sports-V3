@@ -1932,6 +1932,7 @@ window.__playYouTubeEmbed = function(thumbEl, videoId) {
   const wrap = document.createElement("div");
   wrap.className = "yt-iframe-wrap";
   wrap.innerHTML = `<iframe src="https://www.youtube.com/embed/${encodeURIComponent(videoId)}?autoplay=1&rel=0&modestbranding=1" allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture" allowfullscreen></iframe>`;
+  thumbEl.replaceWith(wrap);
 };
 
 /* ---------- INSTANT DOM-LEVEL SWITCHERS ---------- */
