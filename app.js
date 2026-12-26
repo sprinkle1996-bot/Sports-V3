@@ -1855,6 +1855,7 @@ function renderYouTubeCardsHtml(videos) {
         <div class="video-title" style="padding:0;">${escapeHtml(v.title)}</div>
         <span class="yt-channel-badge">${escapeHtml(v.channelName)}</span>
       </div>
+      <a class="yt-watch-link" href="https://www.youtube.com/watch?v=${encodeURIComponent(v.videoId)}" target="_blank" rel="noopener noreferrer" onclick="event.stopPropagation()">▶ Watch on YouTube</a>
     </div>
   `).join("");
 }
@@ -1876,6 +1877,8 @@ function rankYouTubeHighlights(items, teamKeywords = [], leaguePath = "") {
     if (officialChannels.has(channel)) s += 20;
     if (/digital network|athletics|official|network$/.test(channel)) s += 12;
     if (/trailer|teaser|preview|podcast|reaction|pixel|locked on|press conference|postgame press|mic'?d up/.test(title)) s -= 50;
+    // Rights holders that block embedding: playable-in-app clips first.
+    if (/^nfl$/.test(channel)) s -= 60;
     return s;
   };
   return items

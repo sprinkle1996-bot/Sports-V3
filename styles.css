@@ -3901,3 +3901,5 @@ html.design-pro .design-toggle-btn { background: var(--pro-grad); color: #fff; b
 
 /* YouTube sign-in (Premium ad-free clips) */
 .yt-signin-btn { text-decoration: none; }
+
+.yt-watch-link { display: inline-block; margin: 2px 12px 10px; font-size: 13px; font-weight: 600; color: var(--accent, #2dd4bf); text-decoration: none; }
